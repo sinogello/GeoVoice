@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing in here is started by Android: app_process loads it out of the app's APK, see assets/calls.sh. -->
+<manifest />

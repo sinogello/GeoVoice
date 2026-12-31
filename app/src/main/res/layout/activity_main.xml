@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/Hint"
+            android:layout_marginTop="12dp"
+            android:textSize="15sp" />
+
+        <!-- The owner's own server -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="网页（GeoVoice）" />
+
+        <TextView
+            android:id="@+id/webStatus"
+            style="@style/Hint"
+            android:layout_marginTop="4dp"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:id="@+id/webForm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/FieldLabel"
+                android:text="服务器地址" />
+
+            <EditText
+                android:id="@+id/address"
+                style="@style/Field"
+                android:fontFamily="monospace"
+                android:hint="https://"
+                android:importantForAutofill="no"
+                android:inputType="textUri" />
+
+            <TextView
+                style="@style/FieldLabel"
+                android:text="8 位配对码（在网页上点「设置」→「手机」→「添加手机」）" />
+
+            <EditText
+                android:id="@+id/code"
+                style="@style/Field"
+                android:digits="0123456789 "
+                android:fontFamily="monospace"
+                android:hint="1234 5678"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:maxLength="9" />
+
+            <Button
+                android:id="@+id/connect"
+                style="@style/ActionButton"
+                android:text="连接" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/webServer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/FieldLabel"
+                android:text="服务器地址" />
+
+            <TextView
+                android:id="@+id/serverAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/changeAddress"
+            style="@style/ActionButton"
+            android:text="更改服务器地址"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/disconnect"
+            style="@style/ActionButton"
+            android:text="断开"
+            android:visibility="gone" />
+
+        <!-- Calls. CallsSection says which of the buttons are there. -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="打电话" />
+
+        <TextView
+            android:id="@+id/callsStatus"
+            style="@style/Hint"
+            android:layout_marginTop="4dp"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/callsOn"
+            style="@style/ActionButton"
+            android:text="开启"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/callsPair"
+            style="@style/ActionButton"
+            android:text="重新配对"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/callsDeveloper"
+            style="@style/ActionButton"
+            android:text="打开开发者选项"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/callsRetry"
+            style="@style/ActionButton"
+            android:text="重试"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/callsCancel"
+            style="@style/ActionButton"
+            android:text="取消"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/callsOff"
+            style="@style/ActionButton"
+            android:text="关闭"
+            android:visibility="gone" />
+
+        <!-- Telegram Bot -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Telegram Bot" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="Bot Token（找 @BotFather 发送 /newbot 获得）" />
+
+        <EditText
+            android:id="@+id/token"
+            style="@style/Field"
+            android:fontFamily="monospace"
+            android:hint="123456789:AAxxxxxxxx"
+            android:importantForAutofill="no"
+            android:inputType="textPassword|textNoSuggestions" />
+
+        <CheckBox
+            android:id="@+id/showToken"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="显示 Token" />
+
+        <Button
+            android:id="@+id/verifyToken"
+            style="@style/ActionButton"
+            android:text="验证 Token" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="Chat ID（接收转发的聊天）" />
+
+        <EditText
+            android:id="@+id/chatId"
+            style="@style/Field"
+            android:fontFamily="monospace"
+            android:hint="先给 bot 发一条消息，再点下面的按钮"
+            android:importantForAutofill="no"
+            android:inputType="text|textNoSuggestions" />
+
+        <Button
+            android:id="@+id/fetchChatId"
+            style="@style/ActionButton"
+            android:text="自动获取 Chat ID" />
+
+        <!-- Not restored: that would undo what was switched on the page in the meantime. -->
+        <Switch
+            android:id="@+id/enabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:saveEnabled="false"
+            android:text="转发到 Telegram"
+            android:textSize="16sp" />
+
+        <TextView
+            style="@style/Hint"
+            android:text="设置好 Bot、连接网页以后，在网页上也能开关。" />
+
+        <Switch
+            android:id="@+id/markRead"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="转发或上传成功后把短信标记为已读"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/save"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="保存" />
+
+            <Button
+                android:id="@+id/test"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="发送测试消息" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/openLog"
+            style="@style/ActionButton"
+            android:text="@string/log_title" />
+
+        <!-- Permissions & background -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="权限与后台运行" />
+
+        <Button
+            android:id="@+id/grantPerms"
+            style="@style/ActionButton"
+            android:text="授予短信和电话权限" />
+
+        <Button
+            android:id="@+id/battery"
+            style="@style/ActionButton"
+            android:text="不限制电池优化" />
+
+        <Button
+            android:id="@+id/miAutostart"
+            style="@style/ActionButton"
+            android:text="小米：自启动管理"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/appSettings"
+            style="@style/ActionButton"
+            android:text="打开应用设置" />
+
+        <TextView
+            style="@style/Hint"
+            android:layout_marginTop="8dp"
+            android:text="· 收到短信时系统会自动唤醒本 App。连接网页后，它会一直在后台运行，这样网页上随时能用这台手机发短信。\n· 不要在设置里「强行停止」它，否则 Telegram 和网页都收不到短信，要手动打开一次才会恢复。\n· 手机重启后，要先解锁一次才会恢复工作。\n· 应用设置里关闭「管理闲置应用」（有的系统叫「暂停闲置应用的活动」），否则 90 天没打开过本 App，系统会收回短信权限。\n· 小米 / HyperOS：开启自启动；在系统短信设置里关闭「验证码保护」，否则验证码短信收不到。\n· 权限开关是灰色的：应用信息页右上角 ⋮ →「允许受限制的设置」。\n· 国内网络：连 Telegram 需要手机上的 VPN / 代理 App 保持开启，网页不需要。\n· 开启打电话后：手机每次重启，都要连一次 Wi-Fi，电话功能才会启动。「USB 调试」要一直开着，想关的话，先在上面的「打电话」里点「关闭」。\n· 允许通知后，通知栏里会一直有一条本 App 的通知。不想看到的话，长按它关掉就行，不影响使用。" />
+
+        <Button
+            android:id="@+id/openNotices"
+            style="@style/ActionButton"
+            android:layout_marginTop="20dp" />
+    </LinearLayout>
+</ScrollView>

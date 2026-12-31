@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>GeoVoice</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f2f4f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111416" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/sms.css">
+<link rel="stylesheet" href="/wide.css" media="(min-width: 820px) and (min-height: 600px) and (hover: hover)">
+<link rel="modulepreload" href="/host.js">
+<link rel="modulepreload" href="/key.js">
+<link rel="modulepreload" href="/number.js">
+<link rel="modulepreload" href="/views.js">
+<link rel="modulepreload" href="/signal.js">
+<link rel="modulepreload" href="/text.js">
+<link rel="modulepreload" href="/voice.js">
+<link rel="modulepreload" href="/calls.js">
+<link rel="modulepreload" href="/smstext.js">
+<link rel="modulepreload" href="/dom.js">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5.6 4.2c.5-.7 1.5-.8 2.1-.2l2.1 2.1c.6.6.6 1.4.1 2L8.7 9.7c1 2.3 3.3 4.6 5.6 5.6l1.6-1.2c.6-.5 1.4-.5 2 .1l2.1 2.1c.6.6.5 1.6-.2 2.1l-1.3 1c-.9.7-2 .9-3.1.6C10 18.6 5.4 14 4 8.6c-.3-1.1-.1-2.2.6-3.1z"/></symbol>
+  <symbol id="i-call-in" viewBox="0 0 24 24"><use href="#i-phone" x="-2.5" y="4.5" width="22" height="22"/><path class="line" d="M22 2.5L13.5 11m0-7v7h7"/></symbol>
+  <symbol id="i-call-out" viewBox="0 0 24 24"><use href="#i-phone" x="-2.5" y="4.5" width="22" height="22"/><path class="line" d="M13.5 11L22 2.5m-7 0h7v7"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><g class="line"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><g class="line"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M4 3.5l16 17"/></g></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><path class="dots" d="M6 5.5h0M12 5.5h0M18 5.5h0M6 12h0M12 12h0M18 12h0M6 18.5h0M12 18.5h0M18 18.5h0"/></symbol>
+  <symbol id="i-sms" viewBox="0 0 24 24"><path class="line" d="M6 4.5h12A2.5 2.5 0 0 1 20.5 7v7.5A2.5 2.5 0 0 1 18 17h-6.5L7 20.5V17H6a2.5 2.5 0 0 1-2.5-2.5V7A2.5 2.5 0 0 1 6 4.5zM8 9h8M8 12.5h5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g class="line"><path d="M10.2 5.3L10.5 3L13.5 3L13.8 5.3L15.4 6L17.3 4.6L19.4 6.7L18 8.6L18.7 10.2L21 10.5L21 13.5L18.7 13.8L18 15.4L19.4 17.3L17.3 19.4L15.4 18L13.8 18.7L13.5 21L10.5 21L10.2 18.7L8.6 18L6.7 19.4L4.6 17.3L6 15.4L5.3 13.8L3 13.5L3 10.5L5.3 10.2L6 8.6L4.6 6.7L6.7 4.6L8.6 6z"/><circle cx="12" cy="12" r="2.8"/></g></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path class="line" d="M13.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.5M10 12h10.5m-4-4l4 4l-4 4"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path class="line" d="M9 5.5h10.5a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H9L3 12zM12 9.5l5 5m0-5l-5 5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path class="line" d="M14.5 5L7.5 12l7 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path class="line" d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l.8 13h9.4l.8-13M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
+</svg>
+
+<main id="boot">
+  <p id="bootText" role="status">正在连接…</p>
+  <noscript>这个页面需要打开浏览器的 JavaScript。</noscript>
+</main>
+
+<main id="login" hidden>
+  <img src="/icon.svg" alt="" width="72" height="72">
+  <h1>GeoVoice</h1>
+  <form id="loginForm">
+    <label for="ticket">登录码</label>
+    <input id="ticket" type="text" inputmode="email" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="1000" enterkeyhint="go" required>
+    <p id="loginText" class="notice" role="status"></p>
+    <button id="loginButton" class="wide">登录</button>
+  </form>
+  <p id="noTicket">没有登录码？在已经登录的设备上点“设置”→“登录的设备”→“添加设备”，或者向管理员要一个。管理员自己没有登录着的设备时，在部署服务器的电脑上进入 call-bridge 文件夹，运行 bash deploy/ticket.sh。</p>
+</main>
+
+<main id="dial" hidden>
+  <header>
+    <p id="phone" role="status"></p>
+  </header>
+  <input id="number" type="tel" aria-label="电话号码" placeholder="输入或粘贴号码" autocomplete="off" maxlength="80">
+  <div id="dialKeys" class="keys">
+    <button id="delete" aria-label="删除，长按全部清除"><svg><use href="#i-delete"/></svg></button>
+  </div>
+  <button id="start" class="round go" aria-label="拨打"><svg><use href="#i-phone"/></svg></button>
+  <div id="simCell">
+    <p id="simOne" hidden><span class="said">用这个号码打：</span><b id="simOneName"></b></p>
+    <select id="sim" class="pick" aria-label="用哪个号码打" hidden></select>
+  </div>
+  <div id="coming" class="notice" hidden>
+    <p><b id="comingText" role="status"></b><small id="comingMore"></small><small id="comingHint" role="status"></small></p>
+    <button id="comingEnd" hidden></button>
+    <button id="comingTake" hidden>接听</button>
+  </div>
+  <p id="notice" class="notice" role="status"></p>
+  <div id="other" class="notice" hidden>
+    <p id="otherText"></p>
+    <button id="otherEnd" class="plain">挂断它</button>
+  </div>
+  <section id="recent" hidden>
+    <header>
+      <h2>最近通话</h2>
+      <button id="clear" class="plain">清空</button>
+    </header>
+    <ul id="recentList"></ul>
+    <template id="callRow"><li><button><svg><use/></svg><b></b><time></time><small></small></button></li></template>
+  </section>
+</main>
+
+<main id="call" hidden>
+  <h1 id="who"></h1>
+  <p id="now"><span id="state" role="status"></span> <span id="time"></span></p>
+  <div id="alert" class="notice" role="status" hidden>
+    <p id="alertText"></p>
+    <button id="fix" class="wide" hidden></button>
+  </div>
+  <p id="hint" hidden>说句话，大约 1 秒后应该能听到自己的声音。</p>
+  <div id="details">
+    <div class="level"><span>我的声音</span><div id="up" role="meter" aria-label="手机收到的我的声音" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <div class="level"><span id="downName">对方声音</span><div id="down" role="meter" aria-label="手机送来的声音" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <p id="route"></p>
+    <label id="phoneMicRow" class="toggle">
+      <span>拨号手机的话筒<small id="phoneMicText"></small></span>
+      <input id="phoneMic" type="checkbox" role="switch">
+    </label>
+  </div>
+  <div id="pad" hidden>
+    <p id="digits"></p>
+    <div id="toneKeys" class="keys"></div>
+  </div>
+  <footer class="row">
+    <button id="mute" class="round" aria-pressed="false"><svg><use href="#i-mic"/></svg><span id="muteText">静音</span></button>
+    <button id="end" class="round stop"><svg><use href="#i-phone"/></svg><span id="endText">挂断</span></button>
+    <button id="padToggle" class="round" aria-expanded="false" aria-controls="pad"><svg><use href="#i-keys"/></svg><span>键盘</span></button>
+  </footer>
+</main>
+
+<main id="sms" class="panes" hidden>
+  <div id="bar">
+    <button id="strip" hidden><span><span id="stripText"></span><small id="stripMore"></small><small id="stripHint"></small></span></button>
+    <button id="stripEnd" hidden></button>
+    <button id="stripTake" hidden>接听</button>
+  </div>
+
+  <section id="threads" aria-label="短信列表">
+    <header>
+      <h1>短信</h1>
+      <button id="compose" class="plain" hidden>写短信</button>
+    </header>
+    <div class="scroll">
+      <div id="noPhone" class="card" hidden>
+        <p>还没有连接手机。连接以后，那台手机收到的短信会显示在这里，也可以在这里用它的号码发短信。</p>
+        <button id="firstPhone" class="wide">添加手机</button>
+      </div>
+      <p id="nothing" class="empty"></p>
+      <ol id="threadList"></ol>
+      <button id="moreThreads" class="plain more" hidden>显示更早的</button>
+    </div>
+  </section>
+
+  <section id="thread" aria-label="短信内容" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1 id="peer"></h1>
+      <button id="callPeer" class="plain" aria-label="打电话" hidden><svg><use href="#i-phone"/></svg></button>
+      <button id="erase" class="plain" aria-label="删除这个对话" hidden><svg><use href="#i-trash"/></svg></button>
+    </header>
+    <p id="eraseNote" class="notice" role="status" hidden>删掉这里的整个对话。手机里的短信还在。</p>
+    <label id="toRow" hidden>发给 <input id="to" type="tel" placeholder="号码" autocomplete="off" maxlength="80" enterkeyhint="next"></label>
+    <div id="log" class="scroll">
+      <ol id="messages"></ol>
+      <button id="older" class="plain more" hidden>显示更早的</button>
+    </div>
+    <p id="noReply" class="notice"></p>
+    <p id="say" class="notice" role="status"></p>
+    <form id="composer" hidden>
+      <p id="length"></p>
+      <textarea id="text" rows="1" aria-label="短信内容" placeholder="短信" autocomplete="off"></textarea>
+      <button id="send">发送</button>
+      <div id="lineRow">
+        <p id="oneLine" hidden><span class="said">用这个号码发：</span><b></b></p>
+        <select id="line" class="pick" aria-label="用哪个号码发"></select>
+      </div>
+    </form>
+  </section>
+</main>
+
+<main id="settings" class="panes" hidden>
+  <section id="items" aria-label="设置">
+    <header>
+      <h1>设置</h1>
+    </header>
+    <div class="scroll">
+      <ul>
+        <li><button id="toPhones"><b>手机</b><i class="dot" role="img" aria-label="，有问题要处理" hidden></i><span></span></button></li>
+        <li><button id="toBark"><b>Bark 推送</b><i class="dot" role="img" aria-label="，有问题要处理" hidden></i><span></span></button></li>
+        <li hidden><button id="toServer"><b>服务器地址</b><span></span></button></li>
+        <li><button id="toLogins"><b>登录的设备</b><span></span></button></li>
+        <li><button id="toUsers"><b>用户</b><span></span></button></li>
+      </ul>
+      <button id="logout"><svg><use href="#i-out"/></svg>退出登录</button>
+      <p id="logoutSaid" class="notice" role="status"></p>
+    </div>
+  </section>
+
+  <section id="phones" aria-label="手机" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1>手机</h1>
+      <button id="addPhone" class="plain">添加手机</button>
+    </header>
+    <div class="scroll">
+      <p id="phoneNews" class="notice" role="status"></p>
+      <div id="adding" class="card" hidden>
+        <ol class="steps">
+          <li>在要添加的手机上打开“通信中转”。</li>
+          <li>在“网页（GeoVoice）”那一栏填上服务器地址
+            <div><b id="origin"></b><button id="copyOrigin" class="plain">复制</button></div>和下面的 8 位数字。</li>
+          <li>点“连接”，手机问到短信和电话权限时，都点允许。</li>
+        </ol>
+        <p id="pairCode" hidden><span></span> <span></span></p>
+        <p id="pairLeft" class="dim"></p>
+        <button id="newCode" class="wide" hidden>换一个新的</button>
+        <button id="noCode" class="plain">取消</button>
+      </div>
+      <p id="noPhones" class="empty"></p>
+      <ul id="phoneList"></ul>
+    </div>
+  </section>
+
+  <section id="bark" aria-label="Bark 推送" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1>Bark 推送</h1>
+      <button id="barkOff" class="plain">停用</button>
+    </header>
+    <p id="barkNote" class="notice" role="status" hidden>停用后，有来电和短信时 iPhone 不再响。要再用，得重新粘贴一次 Device Token。</p>
+    <div class="scroll">
+      <div id="barkCard" class="card">
+        <p id="barkIs" class="status"><span id="barkText" role="status"></span></p>
+        <p class="dim">有来电或新短信时让 iPhone 响，锁着屏也响；点一下通知就打开这个网页，来电也在这里接。通知由服务器直接交给苹果，不经过 Bark 的服务器。</p>
+        <ol id="barkSteps" class="steps">
+          <li>在 App Store 里安装 Bark，免费。打开它，点首页上的“去开启”，问到通知和重要警告时都点“允许”。</li>
+          <li>在 Bark 的“设置”里点 Device Token，它就复制好了。</li>
+          <li>粘贴到这里，点“开通”。</li>
+        </ol>
+        <p id="barkTodo" class="notice"></p>
+        <form id="barkForm">
+          <input id="barkToken" type="text" aria-label="Device Token" placeholder="粘贴 Device Token" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" enterkeyhint="done">
+          <button id="barkSet" class="wide">开通</button>
+        </form>
+        <div id="barkTry">
+          <button id="barkTest"></button>
+          <p class="dim">会像来电那样响 30 秒，点一下通知就停。</p>
+        </div>
+        <p id="barkSaid" class="notice" role="status"></p>
+        <label id="barkLoudRow" class="toggle">
+          <span>iPhone 静音时来电也响<small>不响的话，看看系统设置里 Bark 的“重要警告”有没有打开</small></span>
+          <input id="barkLoud" type="checkbox" role="switch">
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <section id="logins" aria-label="登录的设备" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1>登录的设备</h1>
+      <button id="addLogin" class="plain">添加设备</button>
+    </header>
+    <div class="scroll">
+      <p class="dim">每台设备有自己的一对密钥：私钥只留在设备里，服务器只存公钥，每次连接都要核对。</p>
+      <p id="loginNews" class="notice" role="status"></p>
+      <div id="addingLogin" class="card" hidden>
+        <ol class="steps">
+          <li>在另一台设备上打开 <b id="address"></b>。iPhone 用 Safari，电脑用浏览器；Mac 也可以用 GeoVoice 应用。</li>
+          <li>输入下面的登录码，点“登录”。</li>
+        </ol>
+        <p id="loginTicket" class="ticket"></p>
+        <p id="loginTicketLeft" class="dim"></p>
+        <button id="copyLoginTicket" class="plain">复制网址和登录码</button>
+        <button id="newLoginTicket" class="wide">换一个新的</button>
+        <button id="noLoginTicket" class="plain">取消</button>
+      </div>
+      <ul id="loginList"></ul>
+    </div>
+  </section>
+
+  <section id="users" aria-label="用户" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1>用户</h1>
+      <button id="addUser" class="plain">添加用户</button>
+    </header>
+    <div class="scroll">
+      <p class="dim">每个人只看得到自己的手机、短信和通话。但是管服务器的人能看到所有人的短信，请先告诉对方。</p>
+      <p id="userNews" class="notice" role="status"></p>
+      <form id="userForm" class="card" hidden>
+        <label for="userName">这个人的名字</label>
+        <input id="userName" type="text" autocomplete="off" maxlength="30" enterkeyhint="done" required>
+        <button id="userSet" class="wide">添加</button>
+        <button id="noUser" type="button" class="plain">取消</button>
+      </form>
+      <div id="userCard" class="card" hidden>
+        <p id="userTicketFor"></p>
+        <p id="userTicket" class="ticket"></p>
+        <p id="userTicketIs" class="dim"></p>
+        <button id="copyUserTicket" class="wide">复制网址和登录码</button>
+      </div>
+      <ul id="userList"></ul>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs" aria-label="切换" hidden>
+  <button id="toPhone"><svg><use href="#i-phone"/></svg>电话<span id="missed" class="count"></span></button>
+  <button id="toSms"><svg><use href="#i-sms"/></svg>短信<span id="unread" class="count"></span></button>
+  <button id="toSettings"><svg><use href="#i-gear"/></svg>设置<i id="help" class="dot" role="img" aria-label="，有问题要处理" hidden></i></button>
+</nav>
+
+<audio id="remote" autoplay playsinline></audio>
+</body>
+</html>

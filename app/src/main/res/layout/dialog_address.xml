@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The text is in here and not in the dialog's own message, so that it scrolls when large letters or the keyboard leave little room. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="?android:attr/dialogPreferredPadding"
+        android:paddingTop="8dp">
+
+        <TextView
+            style="@style/Hint"
+            android:text="服务器换了地址时在这里改，不用重新配对。手机的配对密钥会发到这个地址，所以只能填自己的服务器。"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/newAddress"
+            style="@style/Field"
+            android:layout_marginTop="8dp"
+            android:fontFamily="monospace"
+            android:hint="https://"
+            android:importantForAutofill="no"
+            android:inputType="textUri" />
+    </LinearLayout>
+</ScrollView>

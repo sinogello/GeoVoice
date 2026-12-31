@@ -1,0 +1,135 @@
+package dev.smsrelay
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URL
+import java.text.Normalizer
+
+/** Where this phone belongs: the server's address and the token it knows this phone by. */
+data class Pairing(val address: String, val token: String)
+
+/** What the server wants: SMS to be sent, and Telegram switched on or off. Null: that stays as it is. */
+class Answer(val send: List<Item>, val telegram: Boolean?)
+
+class ServerException(val code: Int) : IOException("HTTP $code")
+
+/** One request to the owner's server, see "Between app and server" in PROTOCOL.md. Another thread can cut it. */
+class ServerApi(private val address: String, private val token: String? = null) {
+
+    @Volatile private var wasCut = false
+    @Volatile private var connection: HttpURLConnection? = null
+
+    /** Returns the token. */
+    fun pair(code: String, phoneId: String, phone: JSONObject): String =
+        post("/device/pair", JSONObject().put("code", code).put("phoneId", phoneId).put("phone", phone), 0) {}.getString("token")
+
+    /**
+     * [wait]: seconds it may take until the server wants something.
+     * [onWaiting] is called when the request is out and only the answer is missing.
+     */
+    fun sync(wait: Int, phone: JSONObject, events: List<String>, onWaiting: () -> Unit): Answer {
+        val body = JSONObject().put("wait", wait).put("phone", phone).put("events", JSONArray(events.map { JSONObject(it) }))
+        val answer = post("/device/sync", body, wait, onWaiting)
+        val send = answer.getJSONArray("send")
+        val items = (0 until send.length()).mapNotNull { i ->
+            val item = send.optJSONObject(i) ?: return@mapNotNull null
+            // Not optString: Android's version turns a JSON null into the text "null".
+            val id = (item.opt("id") as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Item(
+                id, item.optInt("sub", -1), item.opt("to") as? String ?: "", item.opt("text") as? String ?: "",
+                item.optBoolean("expired", true),
+            )
+        }
+        return Answer(items, answer.opt("telegram") as? Boolean)
+    }
+
+    /** Ends the request from another thread. */
+    fun cut() {
+        wasCut = true
+        connection?.disconnect()
+    }
+
+    private fun post(path: String, body: JSONObject, wait: Int, onWaiting: () -> Unit): JSONObject {
+        val bytes = body.toString().toByteArray()
+        val conn = URL(address + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        connection = conn
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = (wait + 20) * 1000
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            // A connection that is kept may be dead without our knowing, and a request on it may be sent twice.
+            conn.setRequestProperty("Connection", "close")
+            conn.setRequestProperty("Content-Type", "application/json")
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setFixedLengthStreamingMode(bytes.size)
+            stopIfCut()
+            conn.connect()
+            stopIfCut() // disconnect() does nothing before there is a connection
+            // Without flush() Android keeps the end of it until the answer is asked for, and the phone may be asleep before that.
+            conn.outputStream.use { it.write(bytes); it.flush() }
+            onWaiting()
+            val code = conn.responseCode
+            if (code != 200) throw ServerException(code)
+            return JSONObject(read(conn))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun stopIfCut() {
+        if (wasCut) throw IOException("cut")
+    }
+
+    private fun read(conn: HttpURLConnection): String = conn.inputStream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            if (out.size() > MAX_ANSWER) throw IOException("answer too long")
+        }
+        out.toString("UTF-8")
+    }
+
+    companion object {
+        private const val MAX_ANSWER = 1_000_000
+
+        /**
+         * The address in the one form it is used in: scheme, host, and the port if it is not the usual one. Throws an
+         * [IllegalArgumentException] that tells the owner what is wrong. Only https, because the token travels with every request.
+         */
+        fun address(typed: String, localHttp: Boolean): String {
+            // A Chinese keyboard makes HTTPS：／／ of it, and 。 of the dots.
+            val text = Normalizer.normalize(typed, Normalizer.Form.NFKC).replace('。', '.').trim().lowercase()
+            val scheme = text.substringBefore("://", "https")
+            val rest = text.substringAfter("://")
+            val place = rest.takeWhile { it !in "/?#" }
+            val behind = rest.removePrefix(place)
+            require(place.isNotEmpty()) { "还没有填写地址。" }
+            require(scheme == "https" || localHttp && scheme == "http" && place.substringBefore(':') == "localhost") {
+                "地址要以 https:// 开头，不能用 http://，因为它不加密。"
+            }
+            val uri = try {
+                URI("$scheme://$place")
+            } catch (_: URISyntaxException) {
+                null
+            }
+            require(uri?.host != null && uri.rawUserInfo == null && !place.endsWith(':') && (uri.port == -1 || uri.port in 1..65535)) {
+                "看不懂这个地址。它应该像 https://203.0.113.7 或者 https://example.com:8443 这样。"
+            }
+            require(behind.all { it == '/' }) { "地址后面不能再有别的，请去掉「$behind」。" }
+            val usual = if (scheme == "https") 443 else 80
+            return "$scheme://${uri.host}" + if (uri.port == -1 || uri.port == usual) "" else ":${uri.port}"
+        }
+    }
+}

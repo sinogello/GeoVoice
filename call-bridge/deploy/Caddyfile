@@ -1,0 +1,20 @@
+{
+	admin off
+	auto_https disable_redirects
+	default_sni @PUBLIC_IP@
+	servers {
+		protocols h1 h2
+		keepalive_idle 5m
+		keepalive_interval 1m
+	}
+}
+
+https://@PUBLIC_IP@ {
+	tls {
+		issuer acme {
+			profile shortlived
+			disable_http_challenge
+		}
+	}
+	reverse_proxy 127.0.0.1:8080
+}

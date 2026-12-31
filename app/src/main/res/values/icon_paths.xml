@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher glyph on the 108x108 adaptive-icon canvas, shared by the colour
+     foreground and the themed (monochrome) layer. Drawn with fillType evenOdd:
+     the first sub-path is the chat bubble (44x32, corner radius 9, tail to the
+     lower left), the second is the forward arrow cut out of it.
+     Furthest point from the centre is the tail tip, 25.6dp, inside the 33dp
+     safe radius. -->
+<resources>
+    <string name="launcher_glyph" translatable="false">M41,33H67A9,9 0,0 1,76 42V56A9,9 0,0 1,67 65H49L38,74L41,65A9,9 0,0 1,32 56V42A9,9 0,0 1,41 33Z M43,46.5H53V41L65,49L53,57V51.5H43Z</string>
+</resources>

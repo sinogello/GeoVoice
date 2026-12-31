@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:autoLink="web"
+    android:lineSpacingExtra="3dp"
+    android:paddingBottom="16dp"
+    android:text="「通信中转」是 GeoVoice 的一部分。\n版权所有 © 2026 sinogello\n\n这是自由软件：可以按照 GNU Affero 通用公共许可证（AGPL）第 3 版使用、修改和分发它。它没有任何担保。\n\n源代码：https://github.com/sinogello/GeoVoice\n\n下面依次是许可证的全文，和它用到的其他软件的许可证。"
+    android:textColor="?android:attr/textColorPrimary"
+    android:textIsSelectable="true"
+    android:textSize="15sp" />

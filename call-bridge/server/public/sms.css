@@ -1,0 +1,224 @@
+:root {
+  --tab: 46px;                                    /* the height of the tabs */
+  --low: max(8px, env(safe-area-inset-bottom));   /* and their distance from the lower edge */
+  --tabs: calc(var(--tab) + var(--low));
+  --top: auto;
+  --high: auto;
+}
+
+/* Room for the tabs, which float over these screens. */
+html, :is(#threads, #settings) .scroll { scroll-padding-bottom: calc(var(--tabs) + 8px); }
+#dial, :is(#threads, #settings) .scroll { padding-bottom: calc(var(--tabs) + 8px); }
+#coming { bottom: calc(var(--tabs) + 8px); }
+#call { --key: clamp(44px, calc(10.4dvh - 10px), 76px); }   /* else the row * 0 # lies under the hang-up bar */
+#call footer { padding-bottom: calc(var(--tabs) + 6px); }
+
+/* Narrow, and off the edge. Below a bar that is as wide as the window and touches its lower edge, Safari (iOS 26 and later) paints
+   the place of its own toolbar, up to 98 px, in the colour of that bar, and the two look like one huge bar. */
+#tabs {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 var(--low);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 300px;
+  height: var(--tab);
+  margin: auto;
+  border-radius: calc(var(--tab) / 2);
+  background: var(--face);
+  box-shadow: 0 0 0 1px var(--line), 0 3px 16px #0003;
+}
+#tabs button { position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 0; border-radius: calc(var(--tab) / 2); color: var(--dim); font-size: 16px; }
+#tabs button[aria-current] { color: var(--tint); font-weight: 600; }
+#tabs button[aria-current]::before { content: ""; position: absolute; z-index: -1; inset: 3px; border-radius: inherit; background: var(--bg); }
+#tabs svg, #logout svg { display: none; }
+.count { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--stop); color: #fff; font-size: 14px; font-weight: 600; line-height: 22px; text-align: center; }
+.count:empty { display: none; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--stop); }
+
+.pick {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 26px 0 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--face) no-repeat right 9px center / 10px 14px;
+  background-image: url("/pick.svg");
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  appearance: none;
+  -webkit-appearance: none;
+}
+#simCell, #lineRow { display: grid; place-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+#simCell b, #lineRow b { font-weight: 500; }
+
+/* The keys shrink before the number below the green button gets under the tabs: 348px is everything else, and four keys with the gaps
+   between them are 4.48 of one. */
+#dial { --key: clamp(46px, calc((100dvh - env(safe-area-inset-top) - 348px) / 4.48), 76px); }
+
+/* The SMS and the settings fill the window and scroll inside. No heights in vh or dvh: they are wrong in pages on the home screen. */
+.panes {
+  position: fixed;
+  inset: 0;
+  gap: 0;
+  max-width: 720px;
+  min-height: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.typing .panes { top: var(--top); bottom: auto; height: var(--high); }
+.panes > section { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#thread { padding-bottom: env(safe-area-inset-bottom); }   /* no tabs here, see views.js */
+.typing #thread { padding-bottom: 0; }
+
+#bar { display: flex; flex: none; background: var(--note); color: var(--note-ink); }
+#strip { display: flex; flex: 1; align-items: center; gap: 10px; padding: 8px 16px; background: var(--go); color: #fff; font-size: 16px; font-variant-numeric: tabular-nums; line-height: 1.3; text-align: left; }
+#strip > span { flex: 1; }
+#strip small { display: block; font-size: 14px; }
+.typing #stripHint { display: none; }
+#stripEnd { padding: 0 16px; color: inherit; font-weight: 600; text-decoration: underline; }
+#bar.rings { align-items: center; gap: 8px; padding-right: 12px; }
+#bar.rings > :not(#strip) { min-width: 62px; min-height: 46px; padding: 0; }
+#bar.rings #strip { padding-right: 0; overflow-wrap: anywhere; }   /* with large letters the number gives way, not the buttons */
+#strip::after { content: "›"; content: "›" / ""; font-size: 24px; line-height: 1; }   /* VoiceOver would read it aloud */
+#strip:disabled { opacity: 1; }
+#strip:disabled::after { content: none; }
+#strip[data-look=bad] { background: var(--stop); }
+#strip[data-look=note] { background: var(--note); color: var(--note-ink); }
+
+.panes > section > header { flex: none; gap: 14px; min-height: 52px; padding: 0 14px 0 16px; border-bottom: 1px solid var(--line); }
+.panes > section > header:has(.back) { gap: 4px; padding-left: 4px; }
+.panes h1 { flex: 1; min-width: 0; overflow: hidden; font-size: 21px; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+.panes .back + h1 { font-size: 19px; }
+.sure { padding: 0 10px; border-radius: 10px; background: var(--stop); color: #fff; font-weight: 600; white-space: nowrap; }
+header:has(.sure) #callPeer { display: none; }   /* room for the number the question is about */
+@media (max-width: 359px) { header:has(.sure) #peer { font-size: 15px; } }
+
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.panes :is(ol, ul) { padding: 0; list-style: none; }
+#threadList, #messages { min-height: calc(100% + 1px); }   /* in Safari `contain` works only where there is something to scroll */
+.dim, .empty { color: var(--dim); }
+.empty { padding: 48px 32px; text-align: center; text-wrap: balance; }
+.empty:empty, .dim:empty { display: none; }
+.empty:not(:empty) + #threadList, #noPhone:not([hidden]) ~ #threadList { min-height: 0; }
+.more { display: block; margin: 4px auto; padding: 0 16px; }
+.card { margin: 14px 16px; padding: 16px; border-radius: 16px; background: var(--face); }
+.card .wide { width: 100%; margin-top: 14px; }
+
+#threadList button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; width: 100%; padding: 10px 16px 11px 28px; border-bottom: 1px solid var(--line); text-align: left; }
+#threadList button:active { background: var(--press); }
+#threadList b { overflow: hidden; font-weight: 500; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+#threadList time { color: var(--dim); font-size: 14px; line-height: 25px; }
+.last { display: -webkit-box; grid-column: 1 / -1; overflow: hidden; color: var(--dim); font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; unicode-bidi: isolate; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.last[data-tone=bad] { color: var(--bad); }
+#threadList .new b { font-weight: 700; }
+#threadList .new .last { color: var(--ink); }
+#threadList .new b::before { content: ""; position: absolute; width: 9px; height: 9px; margin: 8px 0 0 -18px; border-radius: 50%; background: var(--tint); }
+
+/* One child in a reversed column: the newest stays where it is, whatever comes above it and whatever the keyboard takes away. */
+#log { display: flex; flex-direction: column-reverse; overflow-anchor: none; }   /* smsview.js keeps the place, in every browser alike */
+#messages { display: flex; flex: none; flex-direction: column; justify-content: flex-end; gap: 12px; padding: 12px 14px !important; }
+#messages li { display: grid; justify-items: start; max-width: 84%; }
+#messages .out { align-self: flex-end; justify-items: end; }
+#messages .day { align-self: center; color: var(--dim); font-size: 14px; }
+#older { flex: none; }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.text { padding: 9px 13px; border-radius: 18px; background: var(--face); overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; cursor: pointer; user-select: text; -webkit-user-select: text; }
+.out .text { background: var(--go); color: #fff; }
+.code { margin-top: 6px; padding: 0 16px; border-radius: 14px; background: var(--face); color: var(--tint); font-weight: 600; font-variant-numeric: tabular-nums; }
+.code:active { background: var(--press); }
+#messages small { padding: 3px 5px 0; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.why { padding: 1px 5px 0; color: var(--bad); font-size: 14px; }
+.out .why { text-align: right; }
+.why:empty, .todo:empty { display: none; }
+.todo { display: flex; gap: 14px; padding: 0 2px; }
+
+:is(#thread, #bark) > .notice { flex: none; margin: 8px 12px 4px; }
+#toRow { display: flex; flex: none; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--dim); }
+#toRow input { flex: 1; min-width: 0; min-height: 48px; border-radius: 0; background: none; color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; outline: none; }
+#composer { display: grid; flex: none; grid-template-columns: 1fr auto; align-items: end; gap: 2px 8px; padding: 8px 12px 0; border-top: 1px solid var(--line); }
+#lineRow { grid-column: 1 / -1; font-size: 16px; }
+#lineRow .pick { min-height: 36px; border-radius: 10px; }
+#length { grid-column: 1 / -1; padding: 0 4px 4px; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+#length:empty { display: none; }
+#length[data-tone=bad] { color: var(--bad); }
+#text { width: 100%; min-height: 44px; max-height: 8em; padding: 9px 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--face); color: inherit; font: inherit; resize: none; outline: none; field-sizing: content; }
+#text:focus { border-color: var(--tint); }
+.typing #text { max-height: min(8em, calc(var(--high) * .38), max(44px, calc(var(--high) - 183px))); }   /* 183px: all the rows around it, during a call */
+#send { min-width: 68px; border-radius: 22px; background: var(--go); color: #fff; font-weight: 600; }
+#send:active { filter: brightness(.85); }
+#send.off { background: var(--press); color: var(--dim); }
+
+#items ul { margin: 14px 16px 26px; padding: 0 16px; border-radius: 16px; background: var(--face); }
+#items li + li { border-top: 1px solid var(--line); }
+#items li button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 54px; text-align: left; }
+#items li button:active { opacity: .5; }
+#items li button::after { content: "›"; content: "›" / ""; color: var(--dim); font-size: 22px; line-height: 1; }
+#items b { font-weight: 500; }
+#items span { flex: 1; color: var(--dim); text-align: right; overflow-wrap: anywhere; }
+#items #logout { display: block; width: calc(100% - 32px); min-height: 54px; margin: 0 16px; border-radius: 16px; text-align: center; }
+#items #logout:not(.sure) { background: var(--face); color: var(--bad); }
+#logout:active { opacity: .5; }
+#settings .scroll > .notice { margin: 14px 16px 0; }
+
+.steps { counter-reset: step; display: grid; gap: 10px; }
+.steps li { counter-increment: step; display: block; padding-left: 32px; position: relative; }
+.steps li::before { content: counter(step); position: absolute; left: 0; width: 22px; border-radius: 11px; background: var(--ink); color: var(--face); font-size: 14px; font-weight: 600; line-height: 22px; text-align: center; margin-top: 2px; }
+.steps div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0; padding: 0 12px 0 14px; border-radius: 12px; background: var(--bg); }
+.steps div button { flex: none; }
+:is(#origin, #address) { font-weight: 500; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#pairCode { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .45em; margin-top: 18px; font-size: clamp(38px, 12.5vw, 52px); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; line-height: 1.2; }
+:is(#pairCode, .ticket).old { opacity: .3; text-decoration: line-through; }
+:is(#pairLeft, #loginTicketLeft) { font-variant-numeric: tabular-nums; text-align: center; }
+:is(#noCode, #noLoginTicket, #noUser) { display: block; margin: 6px auto -8px; }
+:is(#phoneList, #loginList, #userList) .dim { margin-top: 8px; font-size: 15px; }
+:is(#phoneList, #loginList, #userList) > li { margin: 14px 16px; padding: 6px 16px 14px; border-radius: 16px; background: var(--face); }
+:is(#phoneList, #loginList, #userList) header { gap: 12px; }
+:is(#phoneList, #loginList, #userList) header button { flex: none; }   /* however long the name beside it is */
+:is(#phones, #logins, #users) h2 { overflow: hidden; color: var(--ink); font-size: 18px; text-overflow: ellipsis; }
+.status { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
+.status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--stop); }
+.status[data-look=on]::before { background: #1fa65a; }
+.status[data-look=wait]::before { background: #e0a100; }
+.numbers { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.problems { display: grid; gap: 8px; margin-top: 10px; }
+.problems:empty { display: none; }
+.problems .notice { font-size: 15px; }
+#phoneList .toggle { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+#phoneList .toggle:has(+ :not([hidden])) { margin-bottom: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+#phoneList > li > .plain { margin-left: -4px; }
+
+#barkCard > :not([hidden]) ~ * { margin-top: 12px; }
+#bark .status { align-items: baseline; }
+#bark .dim, #bark .notice { font-size: 15px; }
+#barkToken { padding: 0 14px; background: var(--bg); }
+#barkTest { margin: 0 0 0 -4px; }
+#barkTest.wide { margin: 0 0 8px; }
+#barkLoudRow { padding-top: 12px; border-top: 1px solid var(--line); }
+
+.ticket { margin-top: 14px; font-size: min(9.2vw, 46px); font-weight: 600; line-height: 1.3; text-align: center; user-select: text; -webkit-user-select: text; }
+#copyLoginTicket { display: block; margin: 4px auto -8px; }
+.status[data-look=idle]::before { background: var(--press); }
+.here { color: var(--dim); font-size: 15px; }
+:is(#logins, #users) .scroll > .dim { margin: 14px 16px 0; font-size: 15px; }
+#userForm { display: grid; gap: 10px; }
+#userForm label { color: var(--dim); font-size: 15px; }
+#userTicketIs { margin-top: 6px; font-size: 15px; }
+:is(#userName, #userList input) { padding: 0 14px; background: var(--bg); }
+#userList form { display: flex; gap: 12px; margin-top: 8px; }
+#userList form button { flex: none; }
+#userList .todo { margin: 4px 0 0 -6px; }
+#userList .todo > :last-child { margin-left: auto; }   /* 移除 never comes up where 停用 was: a tap too many would be the first one on it */
+#userList .notice { margin-top: 8px; font-size: 15px; }
+#userList > li > .plain { margin-left: -4px; }
+
+@media (orientation: landscape) and (max-height: 480px) {
+  :root { --tab: 44px; }
+  #call { padding-bottom: var(--tabs); }   /* the keys are beside the hang-up bar, not above it */
+  #call footer { bottom: var(--tabs); padding-bottom: 10px; }
+  .typing .panes > section > header, .typing #lineRow { display: none; }
+  .typing #composer { padding-bottom: 8px; }
+}

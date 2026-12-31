@@ -1,0 +1,25 @@
+[Unit]
+Description=GeoVoice server: calls and SMS
+After=network.target
+
+[Service]
+User=callbridge
+Group=callbridge
+WorkingDirectory=/opt/callbridge/server
+EnvironmentFile=/etc/callbridge/callbridge.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+StateDirectory=callbridge
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

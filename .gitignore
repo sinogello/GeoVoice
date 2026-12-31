@@ -1,0 +1,14 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+node_modules/
+.idea/
+*.iml
+.DS_Store
+
+# 服务器地址、令牌、Bark 的密钥和签名密钥，只留在自己的电脑上。凡是名字以 private 开头的都不提交，包括备份（private.zip、private 副本）
+private*
+*.jks
+*.keystore
+.env

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">通信中转</string>
+    <string name="log_title">Telegram 转发记录</string>
+    <string name="notices">版本 %1$s · 源代码和许可证</string>
+</resources>
