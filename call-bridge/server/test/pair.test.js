@@ -106,6 +106,13 @@ test('guesses at the same time count as well', async t => {
   assert.deepEqual([403, 429].map(code => answers.filter(one => one === code).length), [5, 55]);
 });
 
+test('all addresses that one person has with IPv6 count as one', async t => {
+  const server = await startServer(t), page = await openPage(server), app = new App(server), code = wrong(await newCode(page));
+  const guess = async ip => (await app.pair(code, from(ip))).status;
+  for (let n = 1; n <= 5; n++) assert.equal(await guess(`2001:db8:1:${n}::1`), 403);
+  assert.deepEqual([await guess('2001:db8:1:6::1'), await guess('2001:db8:2::1')], [429, 403]);
+});
+
 test('a phone that is paired again never gets what it may have sent already', async t => {
   const server = await startServer(t);
   const { page, app } = await openApp(server);

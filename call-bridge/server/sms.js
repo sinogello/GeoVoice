@@ -25,21 +25,19 @@ export function createSms(config, store, { tellPages }, phone) {
   const { q, transaction, wipe } = store;
   const { unfetched, expiry, tooOld } = config.timers;
   const refused = new Map(); // id -> reason
-  let stored = null; // how much room all of them take up: counted once, and from then on added to
-  let countedAt = 0;
+  let stored = null; // how much room all of them take up, also those that have been deleted: counted once, and from then on added to
+  let said = false;
 
   function isFull() {
-    const { stored: max } = config.limits, now = performance.now();
-    if (stored === null || (stored > max && now - countedAt > config.timers.recount)) { // the owner may have deleted some
-      stored = q.stored.get().n;
-      countedAt = now;
-      if (stored > max) console.log(`用户 ${store.user} 的短信占满了，不再收新的`);
-    }
-    return stored > max;
+    stored ??= q.stored.get().n;
+    const full = stored > config.limits.stored;
+    if (full && !said) console.log(`用户 ${store.user} 的短信占满了，不再收新的`);
+    said = full;
+    return full;
   }
 
   function keep(message) {
-    if (message) stored += q.size.get(message.seq).n;
+    if (message && !isFull()) stored += q.size.get(message.seq).n;
     return message;
   }
 

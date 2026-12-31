@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -26,6 +27,44 @@ test('an error in the middle takes everything back', () => {
   assert.deepEqual(q.devices.all(), []);
   transaction(() => q.pair.run('a', 'p', new Uint8Array(32), 1));
   assert.equal(q.devices.all().length, 1, 'and the next one works');
+});
+
+test('an SMS that is deleted loses its contents and nothing else', () => {
+  const { db, of } = openStore(':memory:'), { q, wipe } = of(1);
+  const all = () => db.prepare('SELECT * FROM message ORDER BY seq').all().map(row => ({ ...row }));
+  q.pair.run('a', 'p', new Uint8Array(32), 1);
+  q.plug.run(50, 'a', 2, 1, '', '', '', 'cn');
+  const line = q.lineOf.get('a', 2).id, text = '验证码 1234';
+  const receive = (id, from = '95588') => q.receive.get(id, 'a', line, from, from, text, 1, 2, 3);
+  for (const id of ['1', '2', '3']) receive(id);
+  receive('4', '10086');
+  for (const state of ['queued', 'accepted', 'sent', 'failed']) {
+    q.queue.get(state, 'a', line, '95588', '95588', '你好', 7, 8, 9);
+    db.prepare('UPDATE message SET state = ?, handed_at = 5, error = ? WHERE id = ?').run(state, state === 'failed' ? 'x' : '', state);
+  }
+  db.exec("UPDATE message SET read = 1 WHERE id = '2'");
+
+  const before = all(), room = q.stored.get().n, size = Buffer.byteLength(text) + 4 * 5 + 300;
+  assert.deepEqual([1, 2].map(() => wipe(() => q.eraseOne.run('1')).changes), [1, 0]);
+  wipe(() => q.erase.run('95588', Number.MAX_SAFE_INTEGER));
+  assert.deepEqual(all(), before.map(row => (row.thread === '10086' || ['queued', 'accepted'].includes(row.id) ? row
+    : { ...row, deleted: 1, thread: '', address: '', text: '', parts: row.dir === 'in' ? size : 9 })));
+  assert.equal(q.stored.get().n, room - 2 * (6 + 4 * 5), 'it keeps its room, but for the few that the page has sent');
+  assert.equal(receive('1'), undefined, 'the phone reports it once more: it does not come back');
+});
+
+// With these lengths, deleted in this order, taking the rows out and putting them in anew has left all of one text in the file.
+test('no text of a deleted SMS is left in the file', () => {
+  const sizes = [202, 903, 222, 224, 127, 194, 99, 30, 804, 50, 236, 641, 210, 112, 201, 514, 568, 137, 38, 210, 448, 224, 202, 143, 92, 199];
+  const file = path.join(stateDir(), 'sms.db'), { of } = openStore(file), { q, wipe } = of(1), now = Date.now();
+  const tag = n => String(n).padStart(6, '0'), id = n => `id-${tag(n)}-0123456789abcdef01234567`;
+  q.pair.run('a'.repeat(12), 'p', new Uint8Array(32), 1);
+  sizes.forEach((_, n) => q.receive.get(id(n), 'a'.repeat(12), null, '95588', '95588', `<A${tag(n)}>${'w'.repeat(sizes[n])}<Z${tag(n)}>`, now, null, now));
+  const order = [19, 8, 23, 10, 24, 4, 21, 9];
+  for (const n of order) wipe(() => q.eraseOne.run(id(n)));
+  const left = ['', '-wal', '-shm'].map(end => readFileSync(file + end, 'latin1')).join('');
+  const gone = sizes.map((_, n) => n).filter(n => !left.includes(`<A${tag(n)}>`) && !left.includes(`<Z${tag(n)}>`));
+  assert.deepEqual(gone, order.toSorted((x, y) => x - y));
 });
 
 test('an older release goes on with a newer database', async t => {

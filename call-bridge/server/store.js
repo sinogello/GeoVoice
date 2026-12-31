@@ -224,11 +224,14 @@ export function openStore(file) {
     const MESSAGE = `seq, id, dir, thread, address, text, device_id AS device, line_id AS line, at, sent_at AS sentAt, stored_at AS storedAt, state,
       handed_at AS handedAt, error, read`;
     const MINE = `user = ${user} AND deleted = 0`, LAST = `(SELECT coalesce(max(seq), 0) FROM message WHERE user = ${user})`;
-    const ERASE = `UPDATE message SET deleted = 1, thread = '', address = '', text = '' WHERE ${MINE} AND coalesce(state, '') NOT IN ('queued', 'accepted')`;
-    const NAME = user === 1 ? '?' : `'${user}/' || ?`;
-    const QUEUED = "state IN ('queued', 'accepted') AND state = 'queued'"; // the first half only says which index to use: message_open
     // About what a message takes up on the disk. The address is the thread as well, and that stands in two indexes.
     const SIZE = 'octet_length(text) + 4 * octet_length(address) + 300';
+    // Its place in the file stays, and nothing else gets in there, so what it took up is noted in `parts`, which only counts for those from the page.
+    // Never by taking the row out: SQLite would move the ones next to it, and what it leaves behind there is not wiped.
+    const ERASE = `UPDATE message SET deleted = 1, parts = CASE dir WHEN 'in' THEN ${SIZE} ELSE parts END, thread = '', address = '', text = ''
+      WHERE ${MINE} AND coalesce(state, '') NOT IN ('queued', 'accepted')`;
+    const NAME = user === 1 ? '?' : `'${user}/' || ?`;
+    const QUEUED = "state IN ('queued', 'accepted') AND state = 'queued'"; // the first half only says which index to use: message_open
     // Another line for the phone ?2, if it has less than ?1 of them. One that it has already does not need any room.
     const ROOM = '((SELECT count(*) FROM line WHERE device_id = ?2) < ?1 OR EXISTS (SELECT 1 FROM line WHERE device_id = ?2 AND sub = ?3))';
     const q = {
@@ -281,7 +284,7 @@ export function openStore(file) {
       page: sql(`SELECT ${MESSAGE} FROM message WHERE ${MINE} AND thread = ? AND seq < ? ORDER BY seq DESC LIMIT ?`),
       whose: sql(`SELECT line.number, line.name, line.carrier, line.slot, device.model FROM line JOIN device ON device.id = line.device_id
         WHERE line.id = ?`),
-      stored: sql(`SELECT coalesce(sum(${SIZE}), 0) AS n FROM message WHERE user = ${user}`),
+      stored: sql(`SELECT coalesce(sum(CASE deleted WHEN 1 THEN max(parts, 300) ELSE ${SIZE} END), 0) AS n FROM message WHERE user = ${user}`),
       size: sql(`SELECT ${SIZE} AS n FROM message WHERE seq = ?`),
 
       calls: sql(`SELECT seq, dir, number, model, own, label, slot, at, active_at AS activeAt, ended_at AS endedAt, reason FROM call

@@ -32,11 +32,11 @@ test('a long SMS: its beginning counts, and a number that is cut there does not'
   assert.equal(findCode(`${' '.repeat(990)}${code}`), '654321', 'nothing is cut if nothing follows');
 });
 
-// Anybody who knows the number can send these. Without a limit the longest would have kept the page busy for more than a minute.
+// Anybody who knows the number can send these. Without a limit the first one would keep the page busy for a quarter of a minute.
 test('no SMS keeps the page busy', () => {
-  for (const part of ['*', '* ', ' ', 'x', 'X1', '1', '1234 ', '1-', '12-34-', '验证码', '验证码 1234 ', '尾号', '尾号 *', 'code ', '￥', '：', 'A', '１']) {
-    const text = `验证码${part.repeat(LONGEST / part.length)}123456`, start = performance.now();
+  for (const part of ['*'.repeat(3000) + '1234 '.repeat(600), '*', '* ', ' ', 'x', 'X1', '1', '1234 ', '1-', '12-34-', '验证码', '验证码 1234 ', '尾号', '尾号 *', 'code ', '￥', '：', 'A', '１']) {
+    const text = `验证码${part.repeat(Math.max(1, LONGEST / part.length))}123456`, start = performance.now();
     findCode(text);
-    assert.ok(performance.now() - start < 500, `${part}: ${Math.round(performance.now() - start)} ms`);
+    assert.ok(performance.now() - start < 500, `${part.slice(0, 20)}: ${Math.round(performance.now() - start)} ms`);
   }
 });

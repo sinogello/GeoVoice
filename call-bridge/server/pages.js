@@ -4,7 +4,7 @@ import { Limiter, Share } from './limiter.js';
 
 // What a peer has not taken yet waits in memory. One that takes nothing would fill that, so it is cut off. When it comes again it gets everything anew.
 const FULL = 2 * 1024 * 1024;
-export const isFull = ws => ws.bufferedAmount > FULL;
+const isFull = ws => ws.bufferedAmount > FULL;
 
 // Bytes, not a string: of those ws would only count the characters, and all pages can share the same ones.
 const pack = message => Buffer.from(JSON.stringify(message));

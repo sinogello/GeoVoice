@@ -91,7 +91,7 @@ Server to client:
 
 - `hello` `{phones, call, build, devices, unread, seen, bark, calls, missed, user, login, logins, older, users, callers}`: sent on connect. `phones` = `[{id, model, version, sims:[{id, slot, label, number, country}], busy, can, own}]`: the phones whose call program is connected and has said hello, always in the same
   order (by `model`, then `id`). `id` is that of the phone in `devices`, except for [those before 3.0](#a-call-program-before-30). `model` is the name the owner has given the phone. `sims` are the SIMs that can make calls, their `id` is Android's subscription id and only means something together with the phone, `number` is empty if
-  the phone does not know it, `country` is that of the SIM (`cn`, `hk`, ...; missing or empty: unknown). `own`: its token is for this phone alone, as it always is from 3.0 on. `can`: what the call program knows besides placing calls, a list of words: `incoming`; empty for one before 1.2.
+  the phone does not know it, `country` is that of the SIM (`cn`, `hk`, ...; missing or empty: unknown). `own`: its token is for this phone alone, as it always is from 3.0 on. `can`: what the call program knows besides placing calls, a list of words: `incoming`; empty for one before 1.2. All of these end after 100 characters, and there are 10 SIMs and 20 words at most.
   `call` = `{callId, dir, state, mode, number, phone, sim, startedAt, activeAt, phoneMicMuted, by}` or null. `dir`: `"out"` or `"in"`. `by`: `"page"`, or null as long as nobody has taken a call that rings.
   `build` names the files of the page: one that finds another `build` than in its first `hello` is out of date and loads itself again as soon as no call is on and nothing is being written. `bark` is about [Bark](#bark), `calls` and `missed` about
   the [recent calls](#recent-calls), `user`, `login`, `logins`, `older` and `users` about [Users](#users), `callers` about [call programs before 3.0](#a-call-program-before-30), the rest about [SMS](#between-page-and-server-1).
@@ -164,14 +164,14 @@ Nobody can use up the server for the others. All of this is per user and far mor
 
 | | |
 |---|---|
-| `stored` | 500 MB of SMS. After that no more is taken in: `/device/sync` with a new SMS gets 413, and `sms.send` is `rate_limited`. The app then sends each event alone, and says on its screen how many SMS the server has refused |
+| `stored` | 500 MB of SMS, more than a million ordinary ones. Those that have been deleted count as well: their contents are gone, but the file does not get smaller. After that no more is taken in: `/device/sync` with a new SMS gets 413, and `sms.send` is `rate_limited`. The app then sends each event alone, and says on its screen how many SMS the server has refused |
 | `calls` | 5000 calls are kept, the older ones are deleted |
-| `phones`, `lines` | 50 phones, those that have been removed included, and 50 lines per phone. Another phone cannot be paired: 507. What a phone says about more lines is left out, and an SMS on one of them has `line: null` |
+| `phones`, `lines` | 50 phones, those that have been removed included, and 200 lines per phone, those of SIMs that it has no more included. Another phone cannot be paired: 507. What a phone says about more lines is left out, and an SMS on one of them has `line: null` |
 | `logins`, `pages` | 50 logins and 30 open pages. When there is one more, another has to go: of the logins that are not open the one that has not been here for the longest, of the pages the one that has been open for the longest, but never the one that has the call |
 | `messages` | 1500 a minute from all pages, and as many from all call programs. After that a connection that says something is cut off |
 | `work` | 2 seconds of work in 20 seconds, because the server has one thread for everybody. After that a connection of theirs that says something is cut off, and their app gets 429 |
 | `syncs`, `allSyncs`, `bodies` | 120 requests of the app in a minute per phone and 600 in all, and 20 whose body is on its way at the same time. Else 429 |
-| `pushes` | 300 notifications about SMS a minute. The rest is not sent. Calls are not counted |
+| `pushes` | 1500 notifications about SMS a minute. The rest is not sent. Calls are not counted |
 
 A connection that does not take what it is sent is cut off when 2 MB wait for it, and so is one that cuts a message into more than 100 pieces.
 
@@ -329,14 +329,14 @@ A call that rings on a phone is offered to the owner: the iPhone rings, and the 
 
 - Each phone has at most one call that rings; a new id takes the place of the old one. The first becomes the current call as soon as there is none. Others wait, and are offered once the current one is over, the oldest first.
 - `call.answer` goes out only if the call still rings. The next word from the phone is `active` or `ended`; if none comes within 20 s the server hangs up with `rtc_failed`.
-- When the phone names a call again that has been taken, its connection was gone. Then `call.answer` is repeated, and behind it the last `rtc.offer` of the page and its `rtc.ice`, and the 20 s begin anew. What has arrived before changes nothing.
+- When the phone names a call again that has been taken, its connection was gone. Then `call.answer` is repeated, and behind it the last `rtc.offer` of the page and its first 100 `rtc.ice`, and the 20 s begin anew. What has arrived before changes nothing.
 - To hang up a call that only rings has the reason `rejected`. If the owner hangs up while the phone has not confirmed a hang-up for another reason, it is told the owner's instead, or it would offer the call again.
 - When the server stops it does not decline a call that only rings: the phone offers it again to the next one.
 - If the phone's socket drops while the call rings, rule 7 holds. A call that nobody has taken by then counts as missed: the phone may be gone for good.
 
 ## Recent calls
 
-The server keeps every call once it is over: each one a page has placed (from `call.accepted` on, also if it came to nothing) and each one that has come in, whatever became of it. Echo tests are not kept. An attempt to answer that has failed
+The server keeps every call once it is over, the newest 5000 of them: each one a page has placed (from `call.accepted` on, also if it came to nothing) and each one that has come in, whatever became of it. Echo tests are not kept. An attempt to answer that has failed
 (`rtc_failed`, `client_lost`, `phone_busy`, `phone_lost`, `error`) is kept as well, because the caller may be gone. If the phone rings on and offers the same call again, with another id, that takes the place of the attempt once it is over.
 
 call = `{seq, dir, number, line, at, activeAt, endedAt, reason}`. `seq` is the order in which they were stored. `number` is written as the `thread` of an SMS, so that it is the same party on every line, and `""` if it is withheld. `line`: the owner's number it went through, as text to be shown, from what was known then. `at`: when it was placed or
@@ -441,9 +441,9 @@ Server to all pages: `devices` `{devices, paired?}` when something about them ch
 `messages` are new or changed ones, `deleted` is `{id}` or `{thread, upTo}`. If both are there, `deleted` comes first: one that is still on its way stays, and is in `messages`. An SMS that was uploaded twice is announced once.
 `devices` comes before the first SMS of a line that is new.
 
-`sms.rejected`: nothing was stored and nothing goes out. That is final for this id: every later copy gets the same reason, and to try again the page makes a new id. Reasons: `bad_number`, `emergency_number` (rule 1), `short_number` (Android would ask on the phone's own screen first: `1066...` on a SIM of country `cn`, up to 5 digits on any
+`sms.rejected`: nothing was stored and nothing goes out. That is final for this id: every later copy gets the same reason (the server remembers the last 1000), and to try again the page makes a new id. Reasons: `bad_number`, `emergency_number` (rule 1), `short_number` (Android would ask on the phone's own screen first: `1066...` on a SIM of country `cn`, up to 5 digits on any
 other), `wrong_line` (a mainland mobile number without +86 on a Hong Kong SIM, or 8 digits of a Hong Kong number on a mainland one), `bad_text` (empty, or over 1000 UTF-16 units), `no_line` (not in a paired phone at the moment), `cannot_send`,
-`phone_offline`, `rate_limited` (60 an hour and 200 a day, counted in parts, because that is what they cost: up to 70 characters are one part, a longer text has 67 in each), `too_old` (unknown id and `age` over 60 s: certainly not sent), `id_used` (known id, other contents, or one that another user has).
+`phone_offline`, `rate_limited` (60 an hour and 200 a day, counted in parts, because that is what they cost: up to 70 characters are one part, a longer text has 67 in each; also if there is [no room](#what-one-of-them-can-take-up)), `too_old` (unknown id and `age` over 60 s: certainly not sent), `id_used` (known id, other contents, or one that another user has).
 
 **Threads**: one per other party, over all lines. Its key is the number in international form if that is certain: a mainland mobile number (`+86`, `0086`, `86` or nothing in front, the last only on a mainland SIM) and an 8-digit Hong Kong
 number (`+852`, likewise). Everything else stays as it came: a thread too many is harmless, a forged `+8695588` in the bank's thread is not. The rule is only in the server.

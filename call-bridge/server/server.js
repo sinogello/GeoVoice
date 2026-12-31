@@ -8,7 +8,6 @@ import { createCodes } from './codes.js';
 import { loadConfig } from './config.js';
 import { guard, logError, refuse, reply, secure, TEXT } from './http.js';
 import { createLogins } from './logins.js';
-import { isFull } from './pages.js';
 import { fileAt, loadPublic } from './static.js';
 import { openStore } from './store.js';
 
@@ -95,7 +94,7 @@ const routes = {
 async function handle(req, res) {
   const method = req.method === 'HEAD' ? 'GET' : req.method;
   const path = req.url.split('?')[0];
-  // Keeps other sites from logging the owner out or using up the login attempts of this address.
+  // Keeps other sites from logging the owner out, or trying tickets and codes from the owner's browser.
   if (method === 'POST' && !['same-origin', undefined].includes(req.headers['sec-fetch-site'])) return reply(res, 403);
 
   const file = method === 'GET' && fileAt(files, path);
@@ -124,10 +123,7 @@ const sockets = new WebSocketServer({ noServer: true, clientTracking: false, max
 function keepAlive(ws) {
   const beat = setInterval(() => ws.ping(), config.timers.ping);
   const silence = setTimeout(() => ws.terminate(), config.timers.silent);
-  for (const event of ['message', 'ping', 'pong']) ws.on(event, () => {
-    silence.refresh();
-    if (isFull(ws)) ws.terminate(); // it goes on asking and does not take the answers
-  });
+  for (const event of ['message', 'ping', 'pong']) ws.on(event, () => silence.refresh());
   ws.on('close', () => {
     clearInterval(beat);
     clearTimeout(silence);

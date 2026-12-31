@@ -6,9 +6,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { App, CN, incoming, openApp, pairApp, status } from './app.js';
+import { App, CN, incoming, openApp, pairApp, sendSms, status } from './app.js';
 import { Apple } from './apple.js';
-import { addUser, as, getCookie, ID, me, NUMBER, openPage, openPhone, PHONE, request, restart, sleep, startCall, startPair, startServer, until } from './helpers.js';
+import { addUser, as, getCookie, ID, me, NUMBER, openPage, openPhone, pairCaller, PHONE, request, restart, sleep, startCall, startPair, startServer, until } from './helpers.js';
 
 const limits = values => ({ LIMITS: JSON.stringify(values) });
 const newTicket = async page => (await page.ask('login.ticket')).ticket;
@@ -27,10 +27,10 @@ function rows(server, query) {
   }
 }
 
-// Whether the server takes this phone's report in the end.
-async function taken(app, make = () => []) {
+// Whether the server listens to this phone again in the end.
+async function heard(app) {
   for (let n = 0; n < 100; n++) {
-    if (await report(app, ...make()) === 200) return true;
+    if (await report(app) === 200) return true;
     await sleep(50);
   }
   return false;
@@ -47,17 +47,20 @@ function fill(server, { id }, count) {
   }
 }
 
-test('whoever goes on asking and takes no answer is cut off', async t => {
-  const server = await startServer(t);
-  const { page, app } = await openApp(server);
-  await report(app, ...Array.from({ length: 8 }, () => incoming({ text: '长'.repeat(30_000) })));
+test('whoever takes nothing is cut off, whether it goes on asking, only listens or sends pings', async t => {
+  const server = await startServer(t, {}, limits({ work: 1e6 })); // this is not about that one
+  const { page, app } = await openApp(server), eight = () => report(app, ...Array.from({ length: 8 }, () => incoming({ text: '长'.repeat(30_000) })));
+  await eight();
   const other = as(server, await getCookie(server, await newTicket(page))), before = memory(server);
   const isHere = () => page.got('logins').at(-1)?.logins.at(-1).online;
-  for (const [ask, times] of [[one => one.send('sms.messages', { thread: '95588' }), 400], [one => one.ws.ping('x'.repeat(125)), 200_000]]) {
+  const ask = one => { for (let n = 0; n < 400; n++) one.send('sms.messages', { thread: '95588' }); };
+  const listen = async () => { for (let n = 0; n < 16 && isHere(); n++) await eight(); };
+  const ping = one => { for (let n = 0; n < 10_000; n++) one.ws.ping('x'.repeat(125)); };
+  for (const act of [ask, listen, ping]) {
     const silent = await openPage(other);
     await until(isHere, 'the other page');
     silent.ws.pause();
-    for (let n = 0; n < times; n++) ask(silent);
+    await act(silent);
     await until(() => !isHere(), 'its end');
     assert.ok(memory(server) - before < 200, `${Math.round(memory(server) - before)} MB more`);
     silent.ws.terminate();
@@ -86,6 +89,15 @@ test('messages: too many in a minute, from the pages or from the call programs',
   await theirs.ask('login.ticket');
 });
 
+test('messages: a connection that is cut off is logged once', async t => {
+  const server = await startServer(t, {}, limits({ messages: 20 })), page = await openPage(server);
+  page.ws._socket.cork();
+  for (let n = 0; n < 100; n++) page.send('ping');
+  page.ws._socket.uncork();
+  assert.equal(await page.closed, 1006);
+  assert.equal(server.out.match(/发来的消息太多/g).length, 1);
+});
+
 test('work: nobody keeps the server busy all the time', async t => {
   const server = await startServer(t, {}, limits({ work: 200 }));
   const { page, app } = await openApp(server), { page: theirs } = await openApp(await addUser(server, page));
@@ -97,7 +109,7 @@ test('work: nobody keeps the server busy all the time', async t => {
   assert.deepEqual([code, headers['retry-after']], [429, '5']);
   assert.equal(await (await openPage(server)).closed, 1006);
   await theirs.ask('login.ticket');
-  assert.ok(await taken(app), 'what has been used runs off');
+  assert.ok(await heard(app), 'what has been used runs off');
 });
 
 test('pages: the oldest one goes, but not the one with the call', async t => {
@@ -134,7 +146,11 @@ test('logins: the one goes that has not been here for the longest', async t => {
   assert.equal((await me(server)).status, 204, 'the admin has their own three');
 
   for (let n = 0; n < 4; n++) await getCookie(server, await newTicket(page));
+  await me(server); // the last login has been answered before the others were counted
   assert.deepEqual(count(), ['1 3 5', '2 3 4'], 'those of the admin stay, because a cookie from the time of the access code would make them again');
+  await getCookie(server, await newTicket(theirs));
+  await me(server);
+  assert.deepEqual(count(), ['1 3 5', '2 3 4'], 'also when another user logs in');
 });
 
 test('phones: another one is refused, and one that is here can be paired again', async t => {
@@ -153,6 +169,10 @@ test('phones: another one is refused, and one that is here can be paired again',
 
   const pair = async (phoneId, from = page) => (await request(server, 'POST', '/caller/pair', { body: JSON.stringify({ code: await newCode(from), phoneId }) })).status;
   assert.deepEqual([await pair('daemon-1'), await pair('daemon-2'), await pair('daemon-3'), await pair('daemon-3', theirs), await pair('daemon-3'), await pair('daemon-1')], [200, 200, 507, 200, 507, 200]);
+  page.inbox.length = 0;
+  page.send('caller.remove', { id: 'daemon-1' });
+  await until(() => page.got('callers').at(-1)?.callers.length === 1, 'its end');
+  assert.deepEqual([await pair('daemon-4'), await pair('daemon-1')], [507, 200], 'one that has been removed counts here as well');
 });
 
 test('lines: what a phone says beyond that is left out, and its SMS come in all the same', async t => {
@@ -167,6 +187,10 @@ test('lines: what a phone says beyond that is left out, and its SMS come in all 
   const [known, unknown] = [incoming({ sub: 3 }), incoming({ sub: 6 })];
   assert.equal(await report(app, known, unknown), 200);
   assert.deepEqual([(await page.sms(known.id)).line, (await page.sms(unknown.id)).line], [app.device.lines[2].id, null]);
+  app.phone.lines = lines(7, 8, 9, 1);
+  page.inbox.length = 0;
+  await app.sync();
+  assert.deepEqual(await shown(), [[1, false], [2, false], [3, false]], 'no more of them are looked at than there may be');
   const second = await pairApp(server, page, { lines: lines(7) });
   assert.equal(second.device.lines.length, 1, 'each phone has its own');
 });
@@ -181,8 +205,49 @@ test('calls: only the newest are kept', async t => {
   await until(() => page.got('calls').length === 101, 'the pages to be told');
 });
 
+test('calls: each user has their own, and only their own go', async t => {
+  const { server, page, phone } = await startPair(t, {}, limits({ calls: 5 }));
+  const user = await addUser(server, page), token = await pairCaller(user, await openPage(user), 'daemon-2');
+  const theirs = await openPhone(as(user, user.cookie, { token }), { id: 'daemon-2' });
+  const noted = (one, count) => until(() => one.got('call.noted').length === count, 'the phone to be told');
+  for (const n of [1, 2]) miss(theirs, callId(n));
+  await noted(theirs, 2);
+  for (let n = 101; n <= 200; n++) miss(phone, callId(n));
+  await noted(phone, 100);
+  for (const n of [3, 4]) miss(theirs, callId(n));
+  await noted(theirs, 4);
+  miss(phone, callId(201));
+  await noted(phone, 101);
+  assert.deepEqual(rows(server, 'SELECT user, count(*) FROM call GROUP BY user'), ['1 6', '2 4']);
+});
+
+for (const [what, fields] of Object.entries({ 'the bytes of its text': { text: '长'.repeat(250) }, 'its sender': { from: 'x'.repeat(100), text: 'x'.repeat(320) } })) {
+  test(`SMS: what one takes up: ${what}`, async t => {
+    const server = await startServer(t, {}, limits({ stored: 1000 })), { app } = await openApp(server);
+    assert.deepEqual([await report(app, incoming(fields)), await report(app, incoming(fields))], [200, 413]);
+  });
+}
+
+test('SMS: one from the page takes up room as well', async t => {
+  const server = await startServer(t, {}, limits({ stored: 1000 })), { page, app } = await openApp(server);
+  await sendSms(page, app, { text: 'x'.repeat(1000) });
+  assert.equal(await report(app, incoming()), 413);
+});
+
+test('SMS: the last thousand that were refused do not go out after all', async t => {
+  const server = await startServer(t), { page, app } = await openApp(server);
+  const ids = Array.from({ length: 1002 }, () => randomUUID()), send = (id, age) => page.send('sms.send', { id, line: app.line, to: '13800138000', text: '1', age });
+  for (const id of ids) send(id, 1e9);
+  await until(() => page.got('sms.rejected').length === 1002, 'the answers');
+  page.inbox.length = 0;
+  send(ids[2], 0);
+  assert.deepEqual(await page.next('sms.rejected'), { type: 'sms.rejected', id: ids[2], reason: 'too_old' });
+  send(ids[0], 0);
+  assert.equal((await page.sms(ids[0])).state, 'queued', 'one from before is forgotten');
+});
+
 test('SMS: none comes in without room, and everything else goes on', async t => {
-  const server = await startServer(t, { recount: 2000 }, limits({ stored: 1000 }));
+  const server = await startServer(t, {}, limits({ stored: 1000 }));
   const { page, app } = await openApp(server);
   const user = await addUser(server, page), theirs = await openPage(user), other = await pairApp(user, theirs);
   const sms = () => incoming({ text: 'x'.repeat(100) }), first = sms(), sent = 'x'.repeat(16); // each takes up 420
@@ -201,9 +266,10 @@ test('SMS: none comes in without room, and everything else goes on', async t => 
   assert.deepEqual((await back.ask('sms.messages', { thread: '95588' })).messages.length, 3);
   back.send('sms.delete', { thread: '95588', upTo: 99 });
   await back.next('sms');
-  assert.equal(await report(app, sms()), 413, 'it does not count all the time');
-  assert.ok(await taken(app, () => [sms()]), 'but now and then');
-  assert.match(again.out, /用户 1 的短信占满了/);
+  assert.equal(await report(app, sms()), 413, 'what has been deleted keeps its room');
+  assert.equal(again.out.match(/用户 1 的短信占满了/g).length, 1);
+  server.port = (await restart(again)).port;
+  assert.equal(await report(app, sms()), 413);
 });
 
 test('an answer to a page has as many SMS as fit, and the page can ask for the rest', async t => {

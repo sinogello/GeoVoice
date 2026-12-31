@@ -20,7 +20,6 @@ const TIMERS = {
   unfetched: 60_000, // nor one that no phone has fetched in this time,
   expiry: 5 * 60_000, // nor one that the phone has not got round to
   sweep: 10_000, // how often to look for those that nobody has fetched
-  recount: 10 * 60_000, // how often to look whether there is room for SMS again
   code: 10 * 60_000, // how long a pairing code is good for,
   loginTicket: 10 * 60_000, // a ticket for another device of somebody who is logged in,
   userTicket: 7 * 24 * 3600_000, // and one that the admin has given to somebody
@@ -44,13 +43,13 @@ const LIMITS = {
   allSyncs: 600, // and of all their phones
   bodies: 20, // that are on their way at the same time, each of 1 MB at most
   messages: 1500, // in a minute, from all their pages, and as many from all their call programs
-  pushes: 300, // about SMS in a minute
+  pushes: 1500, // about SMS in a minute: a phone that has been away for long comes back with a thousand
   pages: 30, // open at the same time
   logins: 50,
   phones: 50, // also those that have been removed, because old messages point to them
-  lines: 50, // of one phone
+  lines: 200, // of one phone, also those of SIMs that it has no more
   calls: 5000, // the older ones are deleted
-  stored: 500e6, // bytes of SMS
+  stored: 500e6, // bytes of SMS, also of those that have been deleted: their room in the file stays
 };
 
 // The key as in the .p8 file of Apple, without its first and last line.
