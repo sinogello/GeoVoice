@@ -53,7 +53,12 @@ class TelegramApi(private val token: String) {
         fun label(): String {
             val name = title.ifBlank { "(无名称)" }
             val user = if (username.isNotBlank()) " @$username" else ""
-            return "$name$user · $type · $id"
+            val kind = when (type) {
+                "private" -> "私聊"
+                "channel" -> "频道"
+                else -> "群"
+            }
+            return "$name$user · $kind · $id"
         }
     }
 

@@ -139,7 +139,8 @@ export function createSms(config, store, { tellPages }, phone) {
     if (!address) return refuse('wrong_line');
     if (!phone.online(line.device)) return refuse('phone_offline');
     const now = Date.now(), parts = smsParts(content), spent = store.spent(now);
-    if (spent.hour + parts > config.limits.smsHour || spent.day + parts > config.limits.smsDay || isFull()) return refuse('rate_limited');
+    if (spent.hour + parts > config.limits.smsHour || spent.day + parts > config.limits.smsDay) return refuse('rate_limited');
+    if (isFull()) return refuse('no_room');
     const message = transaction(() => keep(q.queue.get(id, line.device, line.id, threadKey(address, line.country), address, content, now, now, parts)));
     if (!message) return refuse('id_used'); // by another user
     console.log(`短信 ${id.slice(0, 8)} 排队，${parts} 条`);

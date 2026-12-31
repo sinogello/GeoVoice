@@ -173,4 +173,5 @@ async function stop() {
 process.once('SIGTERM', stop);
 process.once('SIGINT', stop);
 
+setInterval(() => guard(store.tidy), config.timers.tidy);
 server.listen(config.port, config.host, () => console.log(`已启动 ${config.host}:${server.address().port}`));

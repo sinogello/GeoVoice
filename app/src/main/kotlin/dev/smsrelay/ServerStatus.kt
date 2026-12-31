@@ -58,7 +58,7 @@ data class ServerStatus(
         fun pairingFailed(e: Throwable): String = when ((e as? ServerException)?.code) {
             403 -> "配对码不对，或者已经过期。请看网页上现在显示的配对码。"
             429 -> "试的次数太多，请过 10 分钟再试。"
-            404 -> "这个地址上没有 GeoVoice，或者服务器还没有更新。"
+            404 -> "这个地址上没有 GeoVoice。"
             else -> "连不上：${why(e)}。"
         }
 

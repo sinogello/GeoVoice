@@ -117,6 +117,7 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
      */
     fun move(address: String) = alone {
         val pairing = checkNotNull(host.pairing())
+        ServerApi(address).look()
         ServerApi(address, pairing.token).sync(0, host.phone(), emptyList()) {} // what it wants comes again with the next request
         check(host.pairing() == pairing) // else the owner has given it up in the meantime
         host.moved(Pairing(address, pairing.token))

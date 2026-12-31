@@ -96,6 +96,7 @@ class CallsSectionTest {
             assertFalse(view.text, "小米" in view.text)
         }
         assertShows("「原生样式」", CallsView.of(Off, step = CallSetup.Step.ASKING, maker = Maker.XIAOMI), DEVELOPER, CANCEL)
+        assertShows("「软件信息」", CallsView.of(Off, step = CallSetup.Step.ASKING, maker = Maker.of("samsung", "S9380ZCS5BYLR")), DEVELOPER, CANCEL)
         assertShows("正在配对", CallsView.of(Off, step = CallSetup.Step.PAIRING), CANCEL)
     }
 }

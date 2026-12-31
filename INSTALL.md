@@ -187,10 +187,10 @@ bash deploy/ticket.sh
 4. 把 APK 也下载到电脑上，在解压出来的文件夹里运行下面的命令，文件的位置和名字换成你自己的。显示 `Success` 就装好了。
 
    ```bash
-   ./adb install ~/Downloads/GeoVoice-3.1.apk
+   ./adb install ~/Downloads/GeoVoice-3.2.apk
    ```
 
-   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.1.apk`。
+   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.2.apk`。
 
 5. 装好以后，把「USB 调试」关掉。以后开启打电话时，App 会自己打开它。
 
@@ -359,7 +359,7 @@ bash deploy/ticket.sh
 装着 Android SDK 的话，可以这样核对下载来的文件。`apksigner` 在 SDK 的 `build-tools` 文件夹里，版本号换成你装的：
 
 ```bash
-~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.1.apk
+~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.2.apk
 ```
 
 看「certificate SHA-256 digest」那一行。它用的是小写字母，也没有冒号，其余和上面一样就对了。不一样的不要装。
@@ -404,4 +404,4 @@ ln -sfn releases/20261231-153000 server && systemctl restart callbridge
 ## 不用了
 
 - **安卓手机**：先在「打电话」里点「关闭」，等一分钟，App 改过的系统设置就恢复了，再卸载。你自己打开的「USB 调试」和「开发者选项」，要自己关掉。
-- **服务器**：先确认连着它的每一台手机都断开或者卸载了，别人的也算。不然它们会继续把新短信发到这个 IP，而 IP 退掉以后会分给别人。再运行 `systemctl disable --now callbridge caddy coturn`。短信和通话记录都在 `/var/lib/callbridge` 里，不要了就删掉它。服务器的磁盘快照里可能还有。
+- **服务器**：先确认连过它的每一台手机都在「通信中转」里点了「断开」，或者卸载了，别人的、在网页上移除过的都算。不然它们会继续把新短信发到这个 IP，而 IP 退掉以后会分给别人。Mac App 也要删掉，或者在菜单「GeoVoice」→「服务器地址…」里换成别的：它会打开那个地址上的网页，麦克风已经允许了，不会再问。用域名的，把域名的解析也删掉。再运行 `systemctl disable --now callbridge caddy coturn`。短信和通话记录都在 `/var/lib/callbridge` 里，不要了就删掉它。服务器的磁盘快照里可能还有。

@@ -384,7 +384,7 @@ export function createBridge(config, { pages, share, listen, tellPages }, extra,
       if (pages.size > config.limits.pages) {
         const oldest = [...pages].find(page => page !== owner);
         gone(oldest);
-        oldest.terminate();
+        oldest.close(4000, 'too many');
       }
       share.use(() => send(ws, { type: 'hello', phones: list(), call, ...extra(login) }));
       listen(ws, '网页', known, m => {

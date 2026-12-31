@@ -1,6 +1,8 @@
 package dev.smsrelay
 
 import dev.smsrelay.FakeServer.Companion.item
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -403,6 +405,7 @@ class LoopTest {
         receive("a")
         val moved = move(elsewhere.address)
         val question = elsewhere.next()
+        assertNull("first it is only asked what it is", elsewhere.looks.single().getHeader("Authorization"))
         assertEquals("Bearer device.secret", question.token)
         assertEquals("only a question", 0 to 0, question.wait to question.events.size)
         receive("b")
@@ -444,6 +447,21 @@ class LoopTest {
         )
         for ((words, reply) in replies) stays(elsewhere.address, words) { elsewhere.next().reply() }
         stays("http://localhost:${ServerSocket(0).use { it.localPort }}", "连不上：请检查手机的网络和地址") {}
+        // A slip in the address: whatever is there gets to know nothing.
+        elsewhere.looks.clear()
+        val strangers = listOf(
+            "这个地址上没有 GeoVoice" to MockResponse().setBody("<html>ok</html>"),
+            "这个地址上没有 GeoVoice" to MockResponse().setResponseCode(404).setBody("ok"),
+            "这个地址上没有 GeoVoice" to MockResponse().setResponseCode(301).setHeader("Location", "${server.address}/healthz"),
+            "连不上：服务器出错（HTTP 502）" to MockResponse().setResponseCode(502),
+            "连不上：连接中断" to MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST),
+        )
+        for ((words, answer) in strangers) {
+            elsewhere.look = { answer }
+            stays(elsewhere.address, words) {}
+        }
+        elsewhere.quiet()
+        for (look in elsewhere.looks) assertEquals("GET null 0", "${look.method} ${look.getHeader("Authorization")} ${look.bodySize}")
         assertEquals(Pairing(server.address, "device.secret"), host.paired)
         assertTrue("401 from there says nothing about here", host.rejected.isEmpty())
     }

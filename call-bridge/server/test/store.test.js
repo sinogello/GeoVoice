@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync, statSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { openStore } from '../store.js';
 import { incoming, openApp } from './app.js';
 import { Apple } from './apple.js';
-import { addUser, fakeEnv, getCookie, openPage, openPhone, runNode, startCall, startServer, stateDir } from './helpers.js';
+import { addUser, fakeEnv, getCookie, openPage, openPhone, runNode, startCall, startServer, stateDir, until } from './helpers.js';
 
 // Takes a database back to what it was before there were users.
 const WITHOUT_USERS = `UPDATE owner SET seen = (SELECT seen FROM user WHERE id = 1); DROP TABLE login; DROP TABLE caller; DROP TABLE user;
@@ -65,6 +66,91 @@ test('no text of a deleted SMS is left in the file', () => {
   const left = ['', '-wal', '-shm'].map(end => readFileSync(file + end, 'latin1')).join('');
   const gone = sizes.map((_, n) => n).filter(n => !left.includes(`<A${tag(n)}>`) && !left.includes(`<Z${tag(n)}>`));
   assert.deepEqual(gone, order.toSorted((x, y) => x - y));
+});
+
+// With these numbers, deleted in this order, 38 of them have stayed in the file, where entries of an index had been before SQLite moved them.
+test('no number of a deleted SMS is left once the file has been written anew, and all the rest is as before', () => {
+  const file = path.join(stateDir(), 'sms.db'), { db, access, of, tidy } = openStore(file), { q, wipe, transaction } = of(1);
+  const number = n => `+999${String(n * 7919 % 1e8).padStart(8, '0')}`, ids = Array.from({ length: 800 }, (_, n) => n);
+  db.exec('PRAGMA synchronous = OFF');
+  // The order of these is that of their row ids. They do not come in it by any other column.
+  for (const id of ['c', 'a', 'b']) q.pair.run(id, `phone ${id}`, new Uint8Array(32), 1);
+  for (const id of ['z', 'x', 'y']) access.enter.run(id, 1, new Uint8Array(32), id, 1, 1, null);
+  transaction(() => ids.forEach(n => q.receive.get(`id-${n}`, 'a', null, number(n), number(n), 'x', 1, null, 1)));
+  const gone = ids.slice(0, 640).map(n => n * 399 % 800);
+  for (const n of gone) wipe(() => q.eraseOne.run(`id-${n}`));
+
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(({ name }) => name);
+  const all = () => [q.devices.all(), access.logins.all(1), q.threads.all(1e9, 1e9), ...tables.map(name => db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all())];
+  const before = all(), size = statSync(file).size;
+  tidy();
+  assert.deepEqual(all(), before);
+  assert.deepEqual([q.devices.all(), access.logins.all(1)].map(rows => rows.map(({ id }) => id).join('')), ['cab', 'zxy']);
+  assert.deepEqual(['integrity_check', 'temp_store'].map(name => Object.values(db.prepare(`PRAGMA ${name}`).get())[0]), ['ok', 0]);
+  assert.ok(statSync(file).size < size);
+  const left = ['', '-wal', '-shm'].map(end => readFileSync(file + end, 'latin1')).join('');
+  assert.deepEqual(ids.filter(n => !left.includes(number(n))), gone.toSorted((x, y) => x - y));
+
+  const { mtimeMs } = statSync(file);
+  tidy();
+  assert.equal(statSync(file).mtimeMs, mtimeMs, 'not again before something else has been deleted');
+  wipe(() => ids.forEach(n => q.eraseOne.run(`id-${n}`)));
+  const full = statSync(file).size;
+  tidy();
+  assert.ok(statSync(file).size < full);
+});
+
+test('the file is not written anew with 50 MB in it or on a disk that is nearly full, but the log is emptied', t => {
+  let room = 0;
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  t.mock.method(fs, 'statfsSync', () => ({ bavail: room, bsize: 1 }));
+  syncBuiltinESMExports();
+  const file = path.join(stateDir(), 'sms.db'), { db, of, tidy } = openStore(file), { q, wipe, transaction } = of(1);
+  const size = () => (tidy(), statSync(file).size), text = 'x'.repeat(1e6), ids = Array.from({ length: 52 }, (_, n) => `id-${n}`);
+  db.exec('PRAGMA synchronous = OFF; PRAGMA busy_timeout = 1');
+  q.pair.run('a', 'p', new Uint8Array(32), 1);
+  transaction(() => ids.forEach(id => q.receive.get(id, 'a', null, '95588', '95588', text, 1, null, 1)));
+  room = 1e9;
+  wipe(() => q.eraseOne.run(ids[0]));
+  const full = size();
+  assert.ok(full > 52e6);
+  const reader = new DatabaseSync(file, { readOnly: true });
+  reader.exec('BEGIN; SELECT count(*) FROM message');
+  wipe(() => ids.slice(0, 50).forEach(id => q.eraseOne.run(id)));
+  reader.close();
+  room = 6e6; // three times of what is left would be a little more
+  assert.deepEqual([size(), statSync(`${file}-wal`).size], [full, 0]);
+  room = 7e6;
+  assert.ok(size() < 3e6);
+});
+
+test('the file is written anew later if another program is reading it', () => {
+  const file = path.join(stateDir(), 'sms.db'), { db, of, tidy } = openStore(file), { q, wipe } = of(1);
+  const reader = new DatabaseSync(file, { readOnly: true }), sizes = () => ['', '-wal'].map(end => statSync(file + end).size);
+  db.exec('PRAGMA busy_timeout = 1');
+  q.pair.run('a', 'p', new Uint8Array(32), 1);
+  q.receive.get('1', 'a', null, '95588', '95588', 'x'.repeat(1e6), 1, null, 1);
+  wipe(() => q.eraseOne.run('1'));
+  reader.exec('BEGIN; SELECT count(*) FROM message');
+  tidy();
+  const before = sizes();
+  assert.ok(before[0] > 1e6);
+  tidy();
+  assert.deepEqual(sizes(), before, 'the log does not grow');
+  reader.close();
+  tidy();
+  assert.ok(sizes()[0] < 1e6);
+});
+
+test('the server writes the file anew by itself', async t => {
+  const server = await startServer(t, { tidy: 100 }), { page, app } = await openApp(server);
+  const file = path.join(server.env.STATE_DIRECTORY, 'sms.db'), events = Array.from({ length: 8 }, () => incoming({ text: 'x'.repeat(30_000) }));
+  await app.sync({ events });
+  page.send('sms.delete', { thread: '95588', upTo: 99 });
+  await until(() => page.got('sms').some(({ deleted }) => deleted), 'the end of these SMS'); // which are all in the file by then
+  await until(() => statSync(file).size < 8 * 30_000, 'a smaller file');
+  assert.equal((await app.sync({ events: [incoming()] })).status, 200);
+  assert.equal(server.err, '');
 });
 
 test('an older release goes on with a newer database', async t => {

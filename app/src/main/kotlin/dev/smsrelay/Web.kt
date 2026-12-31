@@ -100,7 +100,7 @@ class Web private constructor(private val context: Context) : Loop.Host {
     /** For a server that has moved. Blocks; throws if it does not know this phone there, and then everything stays as it was. */
     fun move(address: String) {
         val awake = newWakeLock("smsrelay:move")
-        awake.acquire(60_000) // no timeout counts while the phone sleeps, and until this is over nothing is uploaded
+        awake.acquire(90_000) // no timeout counts while the phone sleeps, and until this is over nothing is uploaded
         try {
             loop.move(address)
         } finally {

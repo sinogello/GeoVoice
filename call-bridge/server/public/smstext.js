@@ -89,6 +89,7 @@ const REFUSED = {
   cannot_send: '那台手机上的“通信中转”没有发短信的权限。请在那台手机上打开“通信中转”，允许发短信。',
   phone_offline: '那台手机现在不在线。',
   rate_limited: '发送次数到上限了（每小时 60 条，每天 200 条，长短信按几条算），请稍后再试。',
+  no_room: '服务器上存的短信满了。请让管理员调高上限。',
   too_old: '一直连不上服务器。',
 };
 export const refusedText = reason => `没有发出去：${Object.hasOwn(REFUSED, reason) ? REFUSED[reason] : '服务器没有接受，请再试一次。'}`;

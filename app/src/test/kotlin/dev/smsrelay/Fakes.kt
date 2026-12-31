@@ -113,9 +113,15 @@ class FakeServer {
     private val requests = LinkedBlockingQueue<Request>()
     private val all = CopyOnWriteArrayList<Request>()
     @Volatile private var closed = false
+
+    /** What it says when it is asked whether it is a GeoVoice at all, and who has asked. */
+    @Volatile var look: () -> MockResponse = { MockResponse().setBody("ok") }
+    val looks = LinkedBlockingQueue<RecordedRequest>()
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/healthz") return look().also { looks += request }
                 val seen = Request(request.getHeader("Authorization"), JSONObject(request.body.readUtf8()))
                 all += seen
                 requests += seen

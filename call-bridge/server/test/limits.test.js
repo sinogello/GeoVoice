@@ -116,15 +116,15 @@ test('pages: the oldest one goes, but not the one with the call', async t => {
   const { server, page, phone } = await startPair(t, {}, limits({ pages: 3 }));
   const call = await startCall(page, phone);
   const [second, third, fourth] = [await openPage(server), await openPage(server), await openPage(server)];
-  assert.equal(await second.closed, 1006);
+  assert.equal(await second.closed, 4000, 'so that it knows why');
   phone.send('call.state', { callId: call.callId, state: 'active' });
   for (const one of [page, third, fourth]) assert.equal((await one.next('call.state')).state, 'active');
   const fifth = await openPage(server);
-  assert.equal(await third.closed, 1006);
+  assert.equal(await third.closed, 4000);
   phone.send('call.state', { callId: call.callId, state: 'ended', reason: 'remote_hangup' });
   await fifth.next('call.state');
   await openPage(server);
-  assert.equal(await page.closed, 1006, 'the call is over');
+  assert.equal(await page.closed, 4000, 'the call is over');
 });
 
 test('logins: the one goes that has not been here for the longest', async t => {
@@ -257,7 +257,7 @@ test('SMS: none comes in without room, and everything else goes on', async t => 
   assert.deepEqual([await report(app, status(sent, 'sent')), await report(app, first), await report(app, { type: 'sms.received', id: 5 })], [200, 200, 200]);
   assert.equal(await report(other, sms()), 200, 'another user has room of their own');
   page.send('sms.send', { id: randomUUID(), line: app.line, to: '13800138000', text: '你好', age: 0 });
-  assert.equal((await page.next('sms.rejected')).reason, 'rate_limited');
+  assert.equal((await page.next('sms.rejected')).reason, 'no_room');
 
   const again = await restart(server);
   server.out = again.out;

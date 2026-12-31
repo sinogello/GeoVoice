@@ -1,5 +1,6 @@
 // Everything that is on disk: the users and their logins, the phones with the app, their lines (one per SIM), the SMS, the calls and the
 // settings. The only file with SQL in it.
+import { statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 // One step per version, and none is changed once it has been deployed. A step only adds, or puts texts right: whoever goes back to an
@@ -140,6 +141,7 @@ const CATCH_UP = `
 // A state only gives way to one of a higher rank. A phone finds out about a failure once, so failed and sent are on the same step.
 export const RANK = { __proto__: null, queued: 0, accepted: 1, unknown: 2, failed: 3, sent: 3, delivered: 4 };
 const HOUR = 3600_000;
+const BIG = 50e6; // bytes: more than 100,000 SMS. To write such a file anew takes about a second, and everybody has to wait for it
 
 export function openStore(file) {
   const db = new DatabaseSync(file, { timeout: 1000 });
@@ -162,8 +164,30 @@ export function openStore(file) {
   // For what is deleted. secure_delete does not leave it in the file, but the log in front of the file would keep it for a while.
   function wipe(action) {
     const result = transaction(action);
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    untidy = true;
+    emptyLog();
     return result;
+  }
+
+  // Brings what is in the log into the file. False: it has to stay in the log, because another program is reading.
+  const emptyLog = () => !db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy;
+
+  // SQLite moves what is in the file about to keep it in order, and does not wipe where it was. So a number could stay after its SMS has been deleted, and
+  // even a text after a user has been removed. In a file that is written anew nothing is left over. Called now and then, see server.js.
+  let untidy = true; // perhaps there was no time for it before the last end
+  function tidy() {
+    if (!untidy || !emptyLog()) return;
+    const { bytes } = size.get(), { bavail, bsize } = statfsSync(file);
+    if (bytes > BIG || bavail * bsize < 3 * bytes) return; // all of it goes through the log, and the SMS that come in need the room as well
+    let done = false;
+    db.exec('PRAGMA temp_store = MEMORY'); // VACUUM makes a copy of everything, and that is not for the disk
+    try {
+      db.exec('VACUUM');
+      done = true;
+    } finally {
+      db.exec('PRAGMA temp_store = DEFAULT');
+      if (emptyLog() && done) untidy = false;
+    }
   }
 
   // All in one, because ticket.js can open the same new file at the same moment.
@@ -174,6 +198,7 @@ export function openStore(file) {
   });
 
   const sql = text => db.prepare(text);
+  const size = sql('SELECT (page_count - freelist_count) * page_size AS bytes FROM pragma_page_count, pragma_freelist_count, pragma_page_size'); // in use
   // Who may come in. All the rest is asked for one user, see of().
   const access = {
     user: sql('SELECT name FROM user WHERE id = ?'),
@@ -226,7 +251,7 @@ export function openStore(file) {
     const MINE = `user = ${user} AND deleted = 0`, LAST = `(SELECT coalesce(max(seq), 0) FROM message WHERE user = ${user})`;
     // About what a message takes up on the disk. The address is the thread as well, and that stands in two indexes.
     const SIZE = 'octet_length(text) + 4 * octet_length(address) + 300';
-    // Its place in the file stays, and nothing else gets in there, so what it took up is noted in `parts`, which only counts for those from the page.
+    // In a big file its place stays, and nothing else gets in there, so what it took up is noted in `parts`, which only counts for those from the page.
     // Never by taking the row out: SQLite would move the ones next to it, and what it leaves behind there is not wiped.
     const ERASE = `UPDATE message SET deleted = 1, parts = CASE dir WHEN 'in' THEN ${SIZE} ELSE parts END, thread = '', address = '', text = ''
       WHERE ${MINE} AND coalesce(state, '') NOT IN ('queued', 'accepted')`;
@@ -312,5 +337,5 @@ export function openStore(file) {
     };
   }
 
-  return { db, transaction, wipe, access, of };
+  return { db, transaction, wipe, tidy, access, of };
 }

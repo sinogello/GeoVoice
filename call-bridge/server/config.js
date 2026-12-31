@@ -20,6 +20,7 @@ const TIMERS = {
   unfetched: 60_000, // nor one that no phone has fetched in this time,
   expiry: 5 * 60_000, // nor one that the phone has not got round to
   sweep: 10_000, // how often to look for those that nobody has fetched
+  tidy: 60_000, // how often the database is written anew, if something has been deleted
   code: 10 * 60_000, // how long a pairing code is good for,
   loginTicket: 10 * 60_000, // a ticket for another device of somebody who is logged in,
   userTicket: 7 * 24 * 3600_000, // and one that the admin has given to somebody
@@ -49,7 +50,7 @@ const LIMITS = {
   phones: 50, // also those that have been removed, because old messages point to them
   lines: 200, // of one phone, also those of SIMs that it has no more
   calls: 5000, // the older ones are deleted
-  stored: 500e6, // bytes of SMS, also of those that have been deleted: their room in the file stays
+  stored: 500e6, // bytes of SMS, also of those that have been deleted: a file of that size does not get smaller
 };
 
 // The key as in the .p8 file of Apple, without its first and last line.

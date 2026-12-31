@@ -27,13 +27,21 @@ class ServerApiTest {
         block(server, "http://localhost:${server.port}")
     }
 
-    @Test fun `pairs`() = with(MockResponse().setBody("""{"token":"id.secret"}""")) { server, address ->
+    @Test fun `pairs`() = with(MockResponse().setBody("ok"), MockResponse().setBody("""{"token":"id.secret"}""")) { server, address ->
         assertEquals("id.secret", ServerApi(address).pair("12345678", "ab", JSONObject().put("model", "Test")))
+        assertEquals("GET /healthz HTTP/1.1", server.takeRequest().requestLine)
         val request = server.takeRequest()
         assertEquals("POST /device/pair HTTP/1.1", request.requestLine)
         assertNull(request.getHeader("Authorization"))
         assertEquals("close", request.getHeader("Connection"))
         assertEquals(mapOf("code" to "12345678", "phoneId" to "ab", "phone" to mapOf("model" to "Test")), JSONObject(request.body.readUtf8()).asMap())
+    }
+
+    @Test fun `tells a stranger neither the code nor the numbers of the phone`() = with(MockResponse().setBody("<html>")) { server, address ->
+        val e = assertThrows(ServerException::class.java) { ServerApi(address).pair("12345678", "ab", JSONObject().put("model", "Test")) }
+        assertEquals("这个地址上没有 GeoVoice。", ServerStatus.pairingFailed(e))
+        assertEquals(1, server.requestCount)
+        assertEquals(0, server.takeRequest().bodySize)
     }
 
     @Test fun `syncs`() = with(

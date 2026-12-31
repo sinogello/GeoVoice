@@ -29,6 +29,7 @@ enum class Maker(val more: String? = null) {
     XIAOMI("打开「USB 调试（安全设置）」"),
     OPPO("关闭「权限监控」（有的手机是打开「禁止权限监控」）"),
     MEIZU("关闭「Flyme 支付保护」"),
+    SAMSUNG,
     OTHER;
 
     companion object {
@@ -37,6 +38,7 @@ enum class Maker(val more: String? = null) {
             "xiaomi" -> if (Regex("(V|OS)[0-9].*").matches(version)) XIAOMI else OTHER
             "oppo", "oneplus", "realme" -> OPPO
             "meizu" -> MEIZU
+            "samsung" -> SAMSUNG
             else -> OTHER
         }
 
@@ -94,9 +96,11 @@ class CallsView(val text: String, vararg val buttons: CallsButton) {
             if (maker == Maker.XIAOMI) "\n小米手机的通知里没有地方填的话：在系统设置里搜「通知样式」，改成「原生样式」，再从第 3 步做起。" else ""
 
         /** The way to 开发者选项 on a phone that does not show it yet. */
-        fun unlock(maker: Maker) =
-            if (maker == Maker.XIAOMI) "打开「设置」→「我的设备」→「全部参数」，连点 7 次「OS 版本」（有的手机是「MIUI 版本」）"
-            else "打开「设置」→「关于手机」（或「关于本机」），连点 7 次「版本号」（或「Build 号」）"
+        fun unlock(maker: Maker) = when (maker) {
+            Maker.XIAOMI -> "打开「设置」→「我的设备」→「全部参数」，连点 7 次「OS 版本」（有的手机是「MIUI 版本」）"
+            Maker.SAMSUNG -> "打开「设置」→「关于手机」→「软件信息」，连点 7 次「版本号」（或「编译编号」）"
+            else -> "打开「设置」→「关于手机」（或「关于本机」），连点 7 次「版本号」（或「Build 号」）"
+        }
     }
 }
 

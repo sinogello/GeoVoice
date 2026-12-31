@@ -38,7 +38,7 @@ export function receive(m) {
   settings.receive(m);
   if (m.type === 'hello' && here.on) newSince ??= data.seen;
   if (inApp) announce(m);
-  if (m.type === 'sms.messages' && m.thread === views.linked() && !m.messages.length) views.swap('', undefined);   // there is no such thread
+  if (m.type === 'sms.messages' && m.before == null && m.thread === views.linked() && !m.messages.length) views.swap('', undefined);   // there is no such thread
 }
 
 // The app shows what is new, also after it was away. Once, and not what has been seen anywhere.

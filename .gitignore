@@ -11,4 +11,14 @@ node_modules/
 private*
 *.jks
 *.keystore
-.env
+*.p8
+*.p12
+*.pem
+*.env
+.env.*
+signing.properties
+/call-bridge/settings
+
+# 数据库，里面有短信
+*.db
+*.db-*

@@ -261,21 +261,32 @@ class MainActivity : Activity() {
             result.onSuccess { chats ->
                 when (chats.size) {
                     0 -> showDialog("没有找到消息", "请先在 Telegram 里给你的 bot 发一条消息（比如 /start），再点一次。")
-                    1 -> {
-                        chatId.setText(chats[0].id.toString())
-                        save()
-                        toast("已填入：${chats[0].label()}")
-                    }
+                    1 -> askChat(chats[0])
                     else -> AlertDialog.Builder(this)
-                        .setTitle("选择接收转发的聊天")
-                        .setItems(chats.map { it.label() }.toTypedArray()) { _, which ->
-                            chatId.setText(chats[which].id.toString())
-                            save()
-                        }
+                        .setTitle("哪一个是你自己的聊天？")
+                        .setItems(chats.map { it.label() }.toTypedArray()) { _, which -> askChat(chats[which]) }
+                        .setNegativeButton("取消", null)
                         .show()
                 }
             }.onFailure { showDialog("获取失败", Errors.describe(it)) }
         }
+    }
+
+    /** Anybody can write to a bot, so the chat that is found may be a stranger's. */
+    private fun askChat(chat: TelegramApi.Chat) {
+        AlertDialog.Builder(this)
+            .setTitle("把短信转发到这个聊天？")
+            .setMessage(
+                "${chat.label()}\n\n以后收到的短信，包括验证码，都会发到这里${if (chat.type == "private") "" else "，里面的人都看得到"}。\n\n" +
+                    "谁都可以给 bot 发消息，所以找到的也可能是别人。不认识的话点「取消」，先在 Telegram 里给你的 bot 发一条消息，再点一次「自动获取 Chat ID」。",
+            )
+            .setPositiveButton("使用") { _, _ ->
+                chatId.setText(chat.id.toString())
+                save()
+                toast("已填入并保存")
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun sendTest(button: Button) {

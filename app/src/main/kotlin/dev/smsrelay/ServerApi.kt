@@ -25,9 +25,26 @@ class ServerApi(private val address: String, private val token: String? = null) 
     @Volatile private var wasCut = false
     @Volatile private var connection: HttpURLConnection? = null
 
+    /**
+     * Throws if there is no GeoVoice at this address. Comes first if somebody has just typed it: with a slip it is a stranger's, and the token, the code
+     * and the numbers of this phone are not for them. None of that is in this request.
+     */
+    fun look() {
+        val said = try {
+            ask("/healthz", null, 0) {}
+        } catch (e: ServerException) {
+            if (e.code >= 500) throw e // it may only be out of order
+            null
+        }
+        if (said != "ok") throw ServerException(404)
+    }
+
     /** Returns the token. */
-    fun pair(code: String, phoneId: String, phone: JSONObject): String =
-        post("/device/pair", JSONObject().put("code", code).put("phoneId", phoneId).put("phone", phone), 0) {}.getString("token")
+    fun pair(code: String, phoneId: String, phone: JSONObject): String {
+        look()
+        val body = JSONObject().put("code", code).put("phoneId", phoneId).put("phone", phone)
+        return JSONObject(ask("/device/pair", body, 0) {}).getString("token")
+    }
 
     /**
      * [wait]: seconds it may take until the server wants something.
@@ -35,7 +52,7 @@ class ServerApi(private val address: String, private val token: String? = null) 
      */
     fun sync(wait: Int, phone: JSONObject, events: List<String>, onWaiting: () -> Unit): Answer {
         val body = JSONObject().put("wait", wait).put("phone", phone).put("events", JSONArray(events.map { JSONObject(it) }))
-        val answer = post("/device/sync", body, wait, onWaiting)
+        val answer = JSONObject(ask("/device/sync", body, wait, onWaiting))
         val send = answer.getJSONArray("send")
         val items = (0 until send.length()).mapNotNull { i ->
             val item = send.optJSONObject(i) ?: return@mapNotNull null
@@ -55,8 +72,9 @@ class ServerApi(private val address: String, private val token: String? = null) 
         connection?.disconnect()
     }
 
-    private fun post(path: String, body: JSONObject, wait: Int, onWaiting: () -> Unit): JSONObject {
-        val bytes = body.toString().toByteArray()
+    /** Without a [body] the token stays here. */
+    private fun ask(path: String, body: JSONObject?, wait: Int, onWaiting: () -> Unit): String {
+        val bytes = body?.toString()?.toByteArray()
         val conn = URL(address + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection
         connection = conn
         try {
@@ -64,22 +82,24 @@ class ServerApi(private val address: String, private val token: String? = null) 
             conn.readTimeout = (wait + 20) * 1000
             conn.instanceFollowRedirects = false
             conn.useCaches = false
-            conn.requestMethod = "POST"
-            conn.doOutput = true
             // A connection that is kept may be dead without our knowing, and a request on it may be sent twice.
             conn.setRequestProperty("Connection", "close")
-            conn.setRequestProperty("Content-Type", "application/json")
-            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-            conn.setFixedLengthStreamingMode(bytes.size)
+            if (bytes != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setFixedLengthStreamingMode(bytes.size)
+            }
             stopIfCut()
             conn.connect()
             stopIfCut() // disconnect() does nothing before there is a connection
             // Without flush() Android keeps the end of it until the answer is asked for, and the phone may be asleep before that.
-            conn.outputStream.use { it.write(bytes); it.flush() }
+            if (bytes != null) conn.outputStream.use { it.write(bytes); it.flush() }
             onWaiting()
             val code = conn.responseCode
             if (code != 200) throw ServerException(code)
-            return JSONObject(read(conn))
+            return read(conn)
         } finally {
             conn.disconnect()
         }

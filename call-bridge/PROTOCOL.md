@@ -164,10 +164,10 @@ Nobody can use up the server for the others. All of this is per user and far mor
 
 | | |
 |---|---|
-| `stored` | 500 MB of SMS, more than a million ordinary ones. Those that have been deleted count as well: their contents are gone, but the file does not get smaller. After that no more is taken in: `/device/sync` with a new SMS gets 413, and `sms.send` is `rate_limited`. The app then sends each event alone, and says on its screen how many SMS the server has refused |
+| `stored` | 500 MB of SMS, more than a million ordinary ones. Those that have been deleted count as well: their contents are gone, but a file of that size does not get smaller. After that no more is taken in: `/device/sync` with a new SMS gets 413, and `sms.send` is refused with `no_room`. The app then sends each event alone, and says on its screen how many SMS the server has refused |
 | `calls` | 5000 calls are kept, the older ones are deleted |
 | `phones`, `lines` | 50 phones, those that have been removed included, and 200 lines per phone, those of SIMs that it has no more included. Another phone cannot be paired: 507. What a phone says about more lines is left out, and an SMS on one of them has `line: null` |
-| `logins`, `pages` | 50 logins and 30 open pages. When there is one more, another has to go: of the logins that are not open the one that has not been here for the longest, of the pages the one that has been open for the longest, but never the one that has the call |
+| `logins`, `pages` | 50 logins and 30 open pages. When there is one more, another has to go: of the logins that are not open the one that has not been here for the longest, of the pages the one that has been open for the longest, but never the one that has the call. It is told so (close code 4000), and comes back when somebody looks at it, or after 5 minutes: at once it would only push out the next one. Only the page in the Mac app comes back at once, because calls ring there behind a closed window too |
 | `messages` | 1500 a minute from all pages, and as many from all call programs. After that a connection that says something is cut off |
 | `work` | 2 seconds of work in 20 seconds, because the server has one thread for everybody. After that a connection of theirs that says something is cut off, and their app gets 429 |
 | `syncs`, `allSyncs`, `bodies` | 120 requests of the app in a minute per phone and 600 in all, and 20 whose body is on its way at the same time. Else 429 |
@@ -431,7 +431,7 @@ Page to server:
 - `sms.seen` `{seq, thread?}`: the owner has seen the list up to here, or with `thread` only that thread. It only moves forward. `unread` = received ones that neither covers; `seen` is where the list stands, and moves along once nothing is
   unread. The page says so for whatever is on screen: the list, or a thread that is not scrolled up to older ones.
 - `sms.delete` `{thread, upTo}` or `{id}`: only on the server; the phone keeps its own copy. The row stays without its contents, so that a repeated upload does not bring it back and a repeated send does not send it again.
-  One that is `queued` or `accepted` is not deleted.
+  One that is `queued` or `accepted` is not deleted. The contents are overwritten in the file. Of a number a copy can stay where SQLite has moved it from, so within a minute after something has been deleted the server writes the whole file anew, unless there are more than 50 MB in it or the disk is nearly full.
 - `device.code` `{}`, `device.remove` `{id}`, `device.telegram` `{id, on}`.
 
 Server to the page that asked: `sms.threads` `{before, threads, more}`, `sms.messages` `{thread, before, messages, more}`, `sms.rejected` `{id, reason}`, `device.code` `{code, seconds}` (the same code again while nobody has used it and it has
@@ -443,7 +443,7 @@ Server to all pages: `devices` `{devices, paired?}` when something about them ch
 
 `sms.rejected`: nothing was stored and nothing goes out. That is final for this id: every later copy gets the same reason (the server remembers the last 1000), and to try again the page makes a new id. Reasons: `bad_number`, `emergency_number` (rule 1), `short_number` (Android would ask on the phone's own screen first: `1066...` on a SIM of country `cn`, up to 5 digits on any
 other), `wrong_line` (a mainland mobile number without +86 on a Hong Kong SIM, or 8 digits of a Hong Kong number on a mainland one), `bad_text` (empty, or over 1000 UTF-16 units), `no_line` (not in a paired phone at the moment), `cannot_send`,
-`phone_offline`, `rate_limited` (60 an hour and 200 a day, counted in parts, because that is what they cost: up to 70 characters are one part, a longer text has 67 in each; also if there is [no room](#what-one-of-them-can-take-up)), `too_old` (unknown id and `age` over 60 s: certainly not sent), `id_used` (known id, other contents, or one that another user has).
+`phone_offline`, `rate_limited` (60 an hour and 200 a day, counted in parts, because that is what they cost: up to 70 characters are one part, a longer text has 67 in each), `no_room` (this user has [too many SMS](#what-one-of-them-can-take-up)), `too_old` (unknown id and `age` over 60 s: certainly not sent), `id_used` (known id, other contents, or one that another user has).
 
 **Threads**: one per other party, over all lines. Its key is the number in international form if that is certain: a mainland mobile number (`+86`, `0086`, `86` or nothing in front, the last only on a mainland SIM) and an 8-digit Hong Kong
 number (`+852`, likewise). Everything else stays as it came: a thread too many is harmless, a forged `+8695588` in the bank's thread is not. The rule is only in the server.
@@ -471,6 +471,7 @@ number (`+852`, likewise). Everything else stays as it came: a thread too many i
 12. The switch for Telegram in the app and the one on the page are the same: whoever has moved it last wins, and the app tells the server at once. While it is off an SMS only goes to the server.
 13. The owner can give the server another address while the phone stays paired, for a server that has moved. The app asks the new address with its token first, and only if that knows it, the new one takes the place of the old; what is not uploaded yet stays, and the call program starts again with the new one. A
     token never goes anywhere the owner has not typed.
+14. An address that has just been typed can be a stranger's, by a slip. So before the token goes there, or the code for pairing, the app asks for `/healthz`, with neither of them nor a number in it (from 3.2 on). If that does not answer `ok`, nothing else follows.
 
 ### On the page
 

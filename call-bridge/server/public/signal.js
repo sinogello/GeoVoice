@@ -1,9 +1,11 @@
 // The WebSocket to the server, reopened with backoff until stop().
+import { inApp } from './host.js';
 import * as key from './key.js';
 
 const ADDRESS = `${location.origin.replace(/^http/, 'ws')}/ws/client`;
 const HELLO_LIMIT = 8000;
 const NOT_THE_KEY = 4401;   // with this code the server closes a connection that has not proved which device it is
+const TOO_MANY = 4000;      // and with this one the oldest, when more pages are open than it takes
 const REFUSALS = 4;         // so many in a row are no accident: a browser does not always get at what it keeps
 
 export class Signal {
@@ -36,6 +38,8 @@ export class Signal {
     this.#timer = setTimeout(() => this.#retry(), HELLO_LIMIT);
     ws.onclose = ({ code }) => {
       if (ws !== this.#ws) return;
+      // Not at once, or else the pages would push each other out for ever. But in the Mac app calls ring behind a closed window too.
+      if (code === TOO_MANY && document.hidden && !inApp) return this.#retry(5 * 60_000);
       if (code !== NOT_THE_KEY) return this.#retry();
       key.again();
       if (++this.#refusals < REFUSALS) return this.#retry();
@@ -76,9 +80,9 @@ export class Signal {
     ws?.close();
   }
 
-  async #retry() {
+  async #retry(least = 0) {
     this.#drop();
-    const wait = Math.min(this.#on.urgent() ? 2000 : 15000, 400 * 2 ** this.#tries++) * (0.75 + Math.random() / 2);
+    const wait = Math.max(least, Math.min(this.#on.urgent() ? 2000 : 15000, 400 * 2 ** this.#tries++) * (0.75 + Math.random() / 2));
     this.#timer = setTimeout(() => this.reconnect(), wait);
     this.#on.change();
     // A refused upgrade looks like any other failure from here, so ask over HTTP whether the login still holds.
