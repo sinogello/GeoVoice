@@ -159,10 +159,8 @@ $('loginForm').addEventListener('submit', async event => {
     await key.forget();   // that of the login before
     return signal.start();
   }
-  const minutes = Math.ceil(res?.headers.get('Retry-After') / 60);
   put('loginText', !res ? LOCAL.unreachable
-    : res.status === 401 ? ticketText(reason)
-    : res.status === 429 ? `试错次数太多，请${minutes ? ` ${minutes} 分钟后` : '过一会儿'}再试。`
+    : [401, 429].includes(res.status) ? ticketText(reason)   // 429: wrong like the ones before. A right one always gets in
     : `服务器出错了（${res.status}），请稍后再试。`);
 });
 

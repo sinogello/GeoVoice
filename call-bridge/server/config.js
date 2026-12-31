@@ -20,6 +20,7 @@ const TIMERS = {
   unfetched: 60_000, // nor one that no phone has fetched in this time,
   expiry: 5 * 60_000, // nor one that the phone has not got round to
   sweep: 10_000, // how often to look for those that nobody has fetched
+  recount: 10 * 60_000, // how often to look whether there is room for SMS again
   code: 10 * 60_000, // how long a pairing code is good for,
   loginTicket: 10 * 60_000, // a ticket for another device of somebody who is logged in,
   userTicket: 7 * 24 * 3600_000, // and one that the admin has given to somebody
@@ -32,8 +33,25 @@ const TIMERS = {
   barkRing: 30_000, // and how long the iPhone rings for one of them
 };
 
-// How often. `syncs` are per phone and minute, SMS are counted in parts, because that is what they cost.
-const LIMITS = { syncs: 120, smsHour: 60, smsDay: 200, guesses: 1000 };
+// How often, and how much. The tests set them through LIMITS, in the same way.
+const LIMITS = {
+  smsHour: 60, // in parts, because that is what they cost
+  smsDay: 200,
+  guesses: 1000, // at the pairing codes, by everybody together
+  // What one user can take up of the server. All of it is far more than anybody needs, and without it one of them could stop it for the others.
+  work: 2000, // milliseconds in 20 seconds that the server works for them
+  syncs: 120, // of one phone in a minute,
+  allSyncs: 600, // and of all their phones
+  bodies: 20, // that are on their way at the same time, each of 1 MB at most
+  messages: 1500, // in a minute, from all their pages, and as many from all their call programs
+  pushes: 300, // about SMS in a minute
+  pages: 30, // open at the same time
+  logins: 50,
+  phones: 50, // also those that have been removed, because old messages point to them
+  lines: 50, // of one phone
+  calls: 5000, // the older ones are deleted
+  stored: 500e6, // bytes of SMS
+};
 
 // The key as in the .p8 file of Apple, without its first and last line.
 function parseKey(text) {

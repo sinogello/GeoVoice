@@ -7,6 +7,8 @@ import { RANK } from './store.js';
 const ID = /^[\w-]{16,64}$/;
 const PAGE = 50;
 const MAX_TEXT = 1000;
+const MAX_ANSWER = 250_000; // characters of all the SMS in one answer: ordinary ones never come near it, but anybody can send very long ones
+const MAX_REFUSED = 1000;
 const Y2020 = Date.UTC(2020);
 const UNKNOWN = '未知';
 
@@ -23,6 +25,27 @@ export function createSms(config, store, { tellPages }, phone) {
   const { q, transaction, wipe } = store;
   const { unfetched, expiry, tooOld } = config.timers;
   const refused = new Map(); // id -> reason
+  let stored = null; // how much room all of them take up: counted once, and from then on added to
+  let countedAt = 0;
+
+  function isFull() {
+    const { stored: max } = config.limits, now = performance.now();
+    if (stored === null || (stored > max && now - countedAt > config.timers.recount)) { // the owner may have deleted some
+      stored = q.stored.get().n;
+      countedAt = now;
+      if (stored > max) console.log(`用户 ${store.user} 的短信占满了，不再收新的`);
+    }
+    return stored > max;
+  }
+
+  function keep(message) {
+    if (message) stored += q.size.get(message.seq).n;
+    return message;
+  }
+
+  // Whether what a phone reports can be stored. What is here already needs no room, and neither does what has become of an SMS.
+  const isNew = event => event?.type === 'sms.received' && isId(event) && !q.message.get(event.id);
+  const hasRoom = events => !events.some(isNew) || !isFull();
 
   // Always everything as it is now, never "one more": a page that counts for itself is wrong after the first message it has missed.
   const news = fields => ({ type: 'sms', ...store.count(), ...fields });
@@ -39,11 +62,11 @@ export function createSms(config, store, { tellPages }, phone) {
   // Nothing here may refuse an SMS because a field is odd.
   function received(device, event, now) {
     const sub = Number.isSafeInteger(event.sub) && event.sub >= 0 ? event.sub : null;
-    if (sub !== null) q.meet.run(device, sub, Number.isSafeInteger(event.slot) ? event.slot : -1);
+    if (sub !== null) q.meet.run(config.limits.lines, device, sub, Number.isSafeInteger(event.slot) ? event.slot : -1);
     const line = sub === null ? null : q.lineOf.get(device, sub);
     const from = text(event.from, 100).trim() || UNKNOWN;
     const time = value => (Number.isSafeInteger(value) && value > Y2020 && value < now + 60_000 ? value : null); // a clock can be wrong
-    return q.receive.get(event.id, device, line?.id ?? null, threadKey(from, line?.country ?? '') || UNKNOWN, from, tidy(text(event.text, 40_000)), time(event.at) ?? now, time(event.sentAt), now);
+    return keep(q.receive.get(event.id, device, line?.id ?? null, threadKey(from, line?.country ?? '') || UNKNOWN, from, tidy(text(event.text, 40_000)), time(event.at) ?? now, time(event.sentAt), now));
   }
 
   // Any report ends the offering, also one with a state that only a newer app knows.
@@ -94,6 +117,7 @@ export function createSms(config, store, { tellPages }, phone) {
     const content = clean(typed);
     const refuse = reason => {
       refused.set(id, reason);
+      if (refused.size > MAX_REFUSED) refused.delete(refused.keys().next().value); // the oldest one
       tellPage(page, { type: 'sms.rejected', id, reason });
     };
     // First of all: a request that is repeated must never hear "not sent" about an SMS that is on its way.
@@ -117,8 +141,8 @@ export function createSms(config, store, { tellPages }, phone) {
     if (!address) return refuse('wrong_line');
     if (!phone.online(line.device)) return refuse('phone_offline');
     const now = Date.now(), parts = smsParts(content), spent = store.spent(now);
-    if (spent.hour + parts > config.limits.smsHour || spent.day + parts > config.limits.smsDay) return refuse('rate_limited');
-    const message = transaction(() => q.queue.get(id, line.device, line.id, threadKey(address, line.country), address, content, now, now, parts));
+    if (spent.hour + parts > config.limits.smsHour || spent.day + parts > config.limits.smsDay || isFull()) return refuse('rate_limited');
+    const message = transaction(() => keep(q.queue.get(id, line.device, line.id, threadKey(address, line.country), address, content, now, now, parts)));
     if (!message) return refuse('id_used'); // by another user
     console.log(`短信 ${id.slice(0, 8)} 排队，${parts} 条`);
     tell(message);
@@ -148,20 +172,27 @@ export function createSms(config, store, { tellPages }, phone) {
     else tellPage(page, about(message));
   }
 
+  // How many of these go into one answer: at least one. The page asks for the next.
+  function fitting(texts) {
+    let sum = 0;
+    const end = texts.findIndex(({ length }, n) => n === PAGE || ((sum += length) > MAX_ANSWER && n > 0));
+    return end < 0 ? texts.length : end;
+  }
+
   function threads(page, { before }) {
-    const rows = q.threads.all(before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
-    tellPage(page, { type: 'sms.threads', before, threads: rows.slice(0, PAGE).map(({ key }) => thread(key)), more: rows.length > PAGE });
+    const all = q.threads.all(before ?? Number.MAX_SAFE_INTEGER, PAGE + 1).map(({ key }) => thread(key)), n = fitting(all.map(({ last }) => last.text));
+    tellPage(page, { type: 'sms.threads', before, threads: all.slice(0, n), more: all.length > n });
   }
 
   function messages(page, { thread: key, before }) {
-    const rows = q.page.all(key, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
-    tellPage(page, { type: 'sms.messages', thread: key, before, messages: rows.slice(0, PAGE), more: rows.length > PAGE });
+    const all = q.page.all(key, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1), n = fitting(all.map(message => message.text));
+    tellPage(page, { type: 'sms.messages', thread: key, before, messages: all.slice(0, n), more: all.length > n });
   }
 
   const isId = m => typeof m.id === 'string' && ID.test(m.id);
   const hasBefore = m => m.before === undefined || Number.isSafeInteger(m.before);
   return {
-    take, handOver, giveUp, sweep, tell,
+    hasRoom, take, handOver, giveUp, sweep, tell,
     // What a page may send, each type with the check that makes a message usable.
     fromPage: {
       'sms.send': [m => isId(m) && Number.isSafeInteger(m.line) && typeof m.to === 'string' && typeof m.text === 'string', send],

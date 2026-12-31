@@ -48,7 +48,7 @@ test('a database from before the list of calls', () => {
   const file = path.join(stateDir(), 'sms.db'), store = openStore(file), before = store.of(1);
   before.q.pair.run('a', 'p', new Uint8Array(32), 1);
   for (const [id, text] of [['1', '\x01您好'], ['2', '一\n\r二\r\n三\n\r'], ['3', '原样 1']]) before.q.receive.get(id, 'a', null, '10086', '10086', text, 1, null, 1);
-  before.q.plug.run('a', 2, 1, '中国移动', '', '', 'cn');
+  before.q.plug.run(50, 'a', 2, 1, '中国移动', '', '', 'cn');
   const line = before.q.lineOf.get('a', 2).id, [first, second, third] = ['a', 'b', 'c'].map(letter => letter.repeat(32));
   const note = ({ q }, id, line, from, at, thread = from) => q.receive.get(id, 'a', line, thread, from, '[未接来电]', at, null, at);
   note(before, second, null, '未知号码', 7);

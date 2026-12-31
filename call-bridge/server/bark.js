@@ -1,6 +1,7 @@
 // Tells the iPhone of one user about calls and SMS through the app Bark, see "Bark" in PROTOCOL.md.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logError } from './http.js';
+import { Limiter } from './limiter.js';
 import { lineName, pretty } from './public/number.js';
 import { findCode } from './public/smstext.js';
 
@@ -17,6 +18,7 @@ export function createBark(config, { q }, { tellPages }, apple) {
   let saved = JSON.parse(q.setting.get('bark')?.value ?? 'null'); // { token, loud, dead }. `dead`: Apple does not know the token any more
   let state = saved?.dead ? 'token' : '';
   let ringing = null; // { callId, end }
+  const texts = new Limiter({ max: config.limits.pushes, ms: 60_000 }); // Apple would not stand many more, and all users share the connection
 
   const show = () => ({ on: saved !== null, tail: saved?.token.slice(-4) ?? '', loud: saved?.loud ?? false, state });
   const tell = () => tellPages({ type: 'bark', ...show() });
@@ -145,6 +147,9 @@ export function createBark(config, { q }, { tellPages }, apple) {
       if (stop(callId)) run(send(nameOf(callId, '撤回来电通知'), { id: callId, delete: '1' }));
     },
     received({ thread, address, text, line }) {
+      if (!saved || texts.wait()) return;
+      texts.add();
+      if (texts.wait()) console.log('短信通知太多，后面的先不送');
       const { number, name, carrier, slot, model } = q.whose.get(line) ?? {};
       const start = text.slice(0, MAX_TEXT).toWellFormed();
       run(send('短信通知', {

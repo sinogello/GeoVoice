@@ -1,8 +1,8 @@
 // The call programs on the phones: whose each of them is. They come with the token of their phone. All that is not about that one is for those
 // from before 3.0, see "A call program before 3.0" in PROTOCOL.md.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { clientIp, readToken, sha256, unlock } from './auth.js';
-import { replyJson } from './http.js';
+import { clientIp, clientNet, readToken, sha256, unlock } from './auth.js';
+import { reply, replyJson } from './http.js';
 import { Limiter } from './limiter.js';
 import { ADMIN } from './logins.js';
 
@@ -25,9 +25,8 @@ export function createCallers(config, { access, transaction }, { accounts, codes
     const known = access.caller.get(id), own = token?.startsWith(OWN) ?? false;
     if (!token || own !== !!known) return { status: 401 };
     if (own) return known.secret && timingSafeEqual(sha256(token.slice(OWN.length)), known.secret) ? { user: known.user, id, own } : { status: 401 };
-    const ip = clientIp(req);
-    const refusal = await unlock(attempts, ip, token, config.phoneTokenHash);
-    if (refusal?.status === 401) console.log(`手机密钥不对 ${ip}`);
+    const refusal = await unlock(attempts, clientNet(req), token, config.phoneTokenHash);
+    if (refusal?.status === 401) console.log(`手机密钥不对 ${clientIp(req)}`);
     return refusal ?? { user: ADMIN, id, own };
   }
 
@@ -40,6 +39,7 @@ export function createCallers(config, { access, transaction }, { accounts, codes
     if (!found) return;
     const { user, phoneId, model } = found, secret = randomBytes(32).toString('base64url');
     const known = access.caller.get(phoneId), before = known?.user ?? ADMIN; // one that had none of its own has come with the token of the admin's
+    if (known?.user !== user && access.callerCount.get(user).n >= config.limits.phones) return reply(res, 507);
     transaction(() => access.pairCaller.run(phoneId, user, sha256(secret), typeof model === 'string' ? model.slice(0, 100) : '', Date.now()));
     replyJson(res, { token: `${OWN}${secret}` });
     console.log(`拨号程序已配对，用户 ${user}`);

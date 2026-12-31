@@ -340,7 +340,7 @@ bash deploy/ticket.sh
 
 - 要支持 WebSocket（`/ws/client` 和 `/ws/phone`）。`Origin`、`Cookie`、`Authorization` 和 `Sec-Fetch-Site` 原样传过去。
 - 读超时要大于 5 分钟，因为手机的请求会挂着等消息。
-- 最好和 Node 程序在同一台机器上，并把访客的 IP 加在 `X-Forwarded-For` 的最后。只有从 `127.0.0.1` 连过来的代理，程序才认这一项；在别的机器或 Docker 网络里时也能用，但是所有人的登录失败次数会算在一起。
+- 最好和 Node 程序在同一台机器上，并把访客的 IP 加在 `X-Forwarded-For` 的最后。只有从 `127.0.0.1` 连过来的代理，程序才认这一项；在别的机器或 Docker 网络里时也能用，但是所有人输错配对码的次数会算在一起：10 分钟里一共错满 5 次，谁都要等一会儿才能配对手机。
 
 **3. coturn**，照 `deploy/turnserver.conf` 配置，把里面的 `@…@` 换成自己的
 

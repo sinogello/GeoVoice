@@ -9,9 +9,9 @@ import { createSms } from './sms.js';
 
 // `store` is that of the user. `counted()` is called when they have one phone more or less. `hello(login)` and `others`: what logins.js and callers.js add to the hello of a page and to what it may send.
 export function createAccount(config, store, { apple, askCode, build, counted, hello, others }) {
-  const room = createPages();
+  const room = createPages(config, store.user);
   const bark = apple && createBark(config, store, room, apple);
-  const calls = createCalls(store, room);
+  const calls = createCalls(config, store, room);
   const sms = createSms(config, store, room, { online: id => phones.online(id), wake: id => phones.wake(id), received: message => bark?.received(message) });
   const phones = createPhones(config, store, room, sms, { askCode, counted, drop: id => bridge.drop(id) });
   const sweep = setInterval(() => guard(sms.sweep), config.timers.sweep).unref();

@@ -1,6 +1,6 @@
 // The codes that bring a phone to its user: 8 digits, one for each user, and each for one phone.
 import { randomInt } from 'node:crypto';
-import { clientIp } from './auth.js';
+import { clientIp, clientNet } from './auth.js';
 import { readJson, reply } from './http.js';
 import { Limiter } from './limiter.js';
 
@@ -26,11 +26,11 @@ export function createCodes(config) {
   // Resolves to { user, phoneId, phone, model } if the code in the request is somebody's. Else it has been answered, and it resolves to null.
   // The code stays good for the same phone until it expires, because the answer with the token can get lost.
   async function check(req, res, isPhone) {
-    const ip = clientIp(req);
-    const wait = guesses.wait(ip);
-    if (wait) return reply(res, 429, { 'Retry-After': Math.ceil(wait / 1000) }), null;
+    // First of all, because nothing may wait between the look at the limit and the count: else many requests at once would slip past it.
     const body = await readJson(req, res, 4 * 1024);
     if (!body) return null;
+    const from = clientNet(req), wait = guesses.wait(from);
+    if (wait) return reply(res, 429, { 'Retry-After': Math.ceil(wait / 1000) }), null;
     const { code: digits, phoneId, phone, model } = body;
     if (typeof phoneId !== 'string' || !isPhone.test(phoneId)) return reply(res, 400), null;
     const [user, code] = all().find(([, code]) => code.digits === String(digits) && (!code.phoneId || code.phoneId === phoneId)) ?? [];
@@ -39,10 +39,10 @@ export function createCodes(config) {
       return { user, phoneId, phone, model };
     }
     if (all().length) { // otherwise there is nothing to guess, and nobody gets locked out
-      guesses.add(ip);
+      guesses.add(from);
       all().forEach(([, code]) => { code.failures++; });
     }
-    console.log(`配对码不对 ${ip}`);
+    console.log(`配对码不对 ${clientIp(req)}`);
     return reply(res, 403), null;
   }
 

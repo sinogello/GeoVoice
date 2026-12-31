@@ -220,8 +220,8 @@ export async function pairCaller(server, page, phoneId = ID) {
   return JSON.parse(body).token;
 }
 
-export async function startPair(t, timers) {
-  const server = await startServer(t, timers);
+export async function startPair(t, timers, env) {
+  const server = await startServer(t, timers, env);
   const page = await openPage(server);
   await page.next('hello');
   const phone = await openPhone(server);

@@ -49,15 +49,15 @@ The server refuses to start if one without a default is missing. `node hash.js` 
 | Method, path | Behaviour |
 |---|---|
 | `GET /` and static files | the web page; no login needed to load it, it holds no secrets. The page asks for its scripts and styles as `/<build>/app.js`, so a new version never gets one that the browser still has from the last. `/app.js` works too |
-| `POST /api/login` `{ticket, nonce}` | 204 + cookie, see [Logging in](#logging-in). 401 `{reason}`: `wrong`, `used` or `expired`. 429 + `Retry-After`: too many failures |
+| `POST /api/login` `{ticket, nonce}` | 204 + cookie, see [Logging in](#logging-in). 401 `{reason}`: `wrong`, `used` or `expired`. 429 + `Retry-After`: `wrong` as well, and too many before it |
 | `POST /api/logout` | 204, ends this login and clears the cookie |
 | `GET /api/me` | 204 if logged in, else 401. The cookie comes again with it, so that its 400 days begin anew |
 | `GET /healthz` | 200 `ok`, nothing else. With an `Origin` that is not the server's own: 421 |
 | `POST /device/pair`, `POST /device/sync` | for the app on the phones, see [SMS](#between-app-and-server) |
 | `POST /caller/pair` | only for [call programs before 3.0](#a-call-program-before-30) |
 
-Login limits: 5 failures per IP per 10 min and 1000 failures overall per hour (generous on purpose: a ticket is long and random,
-and a low overall limit would let strangers keep everybody from logging in).
+Wrong tickets are counted: 5 per IP in 10 minutes and 1000 overall in an hour. After that the next wrong one gets 429 and is not logged. A right one always gets in, so strangers cannot keep anybody out. The count does not protect the tickets, they are long and random
+enough. With IPv6 all addresses with the same first 48 bits count as one, here and wherever else something is counted per IP.
 
 WebSockets: `/ws/client` needs a valid cookie AND `Origin === PUBLIC_ORIGIN`, and then [the key of the device](#the-key-of-a-device). `/ws/phone`, for the call program, needs `Authorization: Bearer <token>` with the token of its phone, the one that the app has got from
 [`/device/pair`](#between-app-and-server). So the server knows by it which phone this is and whose: the connection belongs to that user, and has the id of the phone in `devices`. 401: the token is not good (any more). Such tries are not counted, because nobody guesses 32 random bytes. ([Those before 3.0](#a-call-program-before-30) have other tokens.)
@@ -145,7 +145,7 @@ Only for calls that have come in: `missed` (nobody took it), `taken` (somebody h
 8. A newer connection of the same phone replaces the older one (close code 4000). When the token of a phone ends, its connection does too (4001), and a call that it has is hung up with `error`. A token ends when the owner removes the phone on the page, and when the phone
    is paired once more, by the same user or another: then its call program comes back with the new one.
 9. Logs never contain full numbers (keep the last 2 digits), SDP, candidates, codes, tickets, keys, tokens, the names of users or the text of an SMS. Numbers never stand in the address of a request, because Caddy logs that when something fails.
-   The server stores SMS and [who has called and was called](#recent-calls) until the owner deletes them. It never stores anything that was said.
+   The server stores SMS and [who has called and was called](#recent-calls) until the owner deletes them, but not more than [so many](#what-one-of-them-can-take-up) calls. It never stores anything that was said.
 
 ### TURN
 
@@ -157,6 +157,23 @@ coturn REST credentials: `username = <unix expiry, now + 3 h>:<callId>`, `creden
 
 Several people can use one server. Each has their own phones, SMS, calls, limits and Bark, and gets to know nothing of the others, not even that there are any. What a page or a phone asks for is looked up among what belongs to its own user, so the id of something that
 belongs to somebody else is an id that does not exist. The **admin** is the first user, `id` 1, the owner of the server. Only they add and remove users, on the page. Nobody can register.
+
+### What one of them can take up
+
+Nobody can use up the server for the others. All of this is per user and far more than anybody needs; the names are those in `LIMITS` in `server/config.js`.
+
+| | |
+|---|---|
+| `stored` | 500 MB of SMS. After that no more is taken in: `/device/sync` with a new SMS gets 413, and `sms.send` is `rate_limited`. The app then sends each event alone, and says on its screen how many SMS the server has refused |
+| `calls` | 5000 calls are kept, the older ones are deleted |
+| `phones`, `lines` | 50 phones, those that have been removed included, and 50 lines per phone. Another phone cannot be paired: 507. What a phone says about more lines is left out, and an SMS on one of them has `line: null` |
+| `logins`, `pages` | 50 logins and 30 open pages. When there is one more, another has to go: of the logins that are not open the one that has not been here for the longest, of the pages the one that has been open for the longest, but never the one that has the call |
+| `messages` | 1500 a minute from all pages, and as many from all call programs. After that a connection that says something is cut off |
+| `work` | 2 seconds of work in 20 seconds, because the server has one thread for everybody. After that a connection of theirs that says something is cut off, and their app gets 429 |
+| `syncs`, `allSyncs`, `bodies` | 120 requests of the app in a minute per phone and 600 in all, and 20 whose body is on its way at the same time. Else 429 |
+| `pushes` | 300 notifications about SMS a minute. The rest is not sent. Calls are not counted |
+
+A connection that does not take what it is sent is cut off when 2 MB wait for it, and so is one that cuts a message into more than 100 pieces.
 
 ### Logging in
 
@@ -346,7 +363,7 @@ HTTPS and JSON, always started by the app. Every request can be repeated without
 - `phoneId`: SHA-256 of `<package name>:<ANDROID_ID>` in hex. A phone that pairs again keeps its entry and its lines, and its old token dies, for its call program too (rule 8). The app may have forgotten what it has sent (installed anew), so
   every SMS it had been given and has not settled becomes `unknown`/`paired_again` and is never offered again. A request held under the old token is answered with nothing, not with 401.
   A phone that pairs with the code of another user than before is a new one there. For the user before it has been removed.
-- 403: wrong or expired code. 429: 5 failures per IP in 10 minutes, counted only while there is a code. 1000 failures in all end all codes.
+- 403: wrong or expired code. 429: 5 failures per IP in 10 minutes, counted only while there is a code. 1000 failures in all end all codes. 507: this user has [too many phones](#what-one-of-them-can-take-up).
 
 **`POST /device/sync`** `{wait, phone, events}` with `Authorization: Bearer <token>` -> 200 `{send, telegram?}`. The token is `<device id>.<secret>`, 32 random bytes; the server keeps only the SHA-256 of the secret. The call program of this phone comes to `/ws/phone` with the same one.
 
@@ -367,12 +384,13 @@ HTTPS and JSON, always started by the app. Every request can be repeated without
 - `telegram`: true or false if the owner has switched that on the page and the phone has not said the same since. The app sets its own switch to it, and says so with its next request, which it sends at once.
 
 The server stores the events and picks what is to be sent in one transaction, and answers after it. **What a 200 confirms has survived a power cut.** If anything goes wrong it answers 500 and nothing of the request is stored.
-It never refuses a request because of an event: one it cannot use is confirmed and ignored (logged by type), and an SMS with a usable id is always stored, whatever its other fields look like.
+It never refuses a request because of what an event looks like: one it cannot use is confirmed and ignored (logged by type), and an SMS with a usable id is always stored, whatever its other fields look like. Only if this user has no [room](#what-one-of-them-can-take-up)
+for another SMS it answers 413, and nothing of the request is stored. An SMS that it has already, and what has become of one from the page, need no room.
 
 It answers at once if there were events, if there is something to send or to switch, or if `wait` is 0. Else it holds the request until something is to be sent or switched, `wait` is over, or a newer request with a `wait` comes from the same phone (then
 the older one is answered with nothing). A phone is **online** while a request is held and for 60 s after the last answer, the one to `pair` included.
 
-401: the token is not good (any more). 413: over 1 MB. 429: more than 120 requests a minute.
+401: the token is not good (any more). 413: over 1 MB, more than 100 events, or no room. 429: too many requests, see [the limits](#what-one-of-them-can-take-up).
 
 ### What becomes of an SMS from the page
 
@@ -406,7 +424,7 @@ phone with `active: false`, because old messages point to them. `telegram` is wh
 
 Page to server:
 
-- `sms.threads` `{before?}`, `sms.messages` `{thread, before?}`: 50 at a time, newest first; `before` is the `seq` of the last entry of the last answer (for threads: of its `last`). While `more` is true, the page ignores a thread
+- `sms.threads` `{before?}`, `sms.messages` `{thread, before?}`: 50 at a time, or less if they are so long that together they have more than 250,000 characters, newest first; `before` is the `seq` of the last entry of the last answer (for threads: of its `last`). While `more` is true, the page ignores a thread
   or an SMS older than that when it comes in an `sms` message, or everything in between would be missing.
 - `sms.send` `{id, line, to, text, age}`: `id` is made by the page, `to` is what the owner typed or the key of the thread, `age` the milliseconds since the owner pressed send, by the page's own clock. **The server looks for the id
   first**: if it knows it, with the same line and text, it answers with that SMS as it is now and checks nothing else (with `deleted: {id}` if the owner has deleted it).

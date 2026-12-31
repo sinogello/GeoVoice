@@ -4,17 +4,21 @@ const WORD = /验证码|校验码|驗證碼|动态码|動態碼|动态密码|動
 // What stands right before or after a number that is not a code: card tails, money, dates, times, service numbers.
 const NOT_BEFORE = /(?:尾号|尾號|尾数|尾數|末四位|后四位|後四位|账号|帐号|賬號|戶口|卡号|卡號|ending(?: in| with)?|\*+|x{2,}|[￥¥$€£]|HKD|RMB|CNY|USD|人民币|人民幣|港币|港幣|金额|金額|电话|電話|致电|致電|客服|热线|熱線|订单号?|訂單號?|编号|編號)[\s:：為为是]*$/iu;
 const NOT_AFTER = /^\s*(?:元|年|月|日|号楼|分钟|分鐘|分|秒|小时|小時|天|次|位|条|條|min|sec|hour|day|%|[.,]\d)/iu;
+// How much of an SMS counts, and how much on either side of a number. Anybody can send one that is long and made so that these patterns take
+// seconds for all of it, and meanwhile the page would stand still.
+const LOOKS = 1000, AROUND = 40;
 
 /** The verification code in an SMS, or null. The button shows what it copies, so a wrong guess is seen before it is used. */
 export function findCode(raw) {
   // Full-width digits, letters and colons only: normalize() would also turn ， into a comma, and 123456，5分钟 into an amount.
-  const text = raw.replace(/[\uff10-\uff1a\uff21-\uff3a]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const text = raw.slice(0, LOOKS).replace(/[\uff10-\uff1a\uff21-\uff3a]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   const words = [...text.matchAll(WORD)].map(m => [m.index, m.index + m[0].length]);
   let best = null;
   // Han characters may touch the digits (验证码123456), Latin letters may not.
   for (const m of text.matchAll(/(?<![A-Za-z0-9.,/+*-])(?:[A-Z]{1,3}-)?(?:\d{3}[- ]\d{3}|\d{4,8}|\d{1,3}(?:-\d{1,5}){1,3}|(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,8})(?![A-Za-z0-9+*/-]|\.\d|,\d{3}(?!\d)|:\d)/g)) {
     const start = m.index, end = start + m[0].length;
-    if (NOT_BEFORE.test(text.slice(0, start)) || NOT_AFTER.test(text.slice(end))) continue;
+    if (end === LOOKS && raw.length > LOOKS) continue; // perhaps only its beginning
+    if (NOT_BEFORE.test(text.slice(Math.max(0, start - AROUND), start)) || NOT_AFTER.test(text.slice(end, end + AROUND))) continue;
     // Nearest to a keyword; a number after the word beats one before it, digits beat letters.
     const far = Math.min(...words.map(([a, b]) => (start >= b ? start - b : a >= end ? (a - end) * 2 + 4 : 0))) + (/[A-Z]\d|\d[A-Z]/.test(m[0]) ? 40 : 0);
     if (far <= 80 && (!best || far < best.far)) best = { far, code: m[0] };

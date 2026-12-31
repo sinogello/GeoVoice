@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Limiter } from './limiter.js';
 import { checkNumber, maskNumber } from './numbers.js';
-import { listen, send } from './pages.js';
+import { send } from './pages.js';
 import { iceServers } from './turn.js';
 
 const HOUR = 3600_000;
@@ -47,17 +47,20 @@ const FROM_PHONE = {
   'rtc.ice': hasCandidate,
 };
 
-// What a phone says of itself is kept and goes into every `hello`, so only what is known gets in: anything nested too deep for JSON.stringify
-// would keep all pages of this user out.
+// What a phone says of itself is kept and goes into every `hello`, so only what is known gets in, and no more of it than makes sense: anything
+// nested too deep for JSON.stringify would keep all pages of this user out.
 const isText = value => typeof value === 'string';
-const simOf = sim => Object.fromEntries(['id', 'slot', 'label', 'number', 'country'].filter(key => isText(sim[key]) || Number.isFinite(sim[key])).map(key => [key, sim[key]]));
+const short = value => (isText(value) ? value.slice(0, 100) : value);
+const simOf = sim => Object.fromEntries(['id', 'slot', 'label', 'number', 'country'].filter(key => isText(sim[key]) || Number.isFinite(sim[key])).map(key => [key, short(sim[key])]));
+const MAX_SIMS = 10, MAX_CAN = 20;
+const MAX_ROUTE = 100; // a browser has a dozen or two
 
 // `extra(login)` returns what the other parts add to the hello of a page. `others` are the messages of a page that are for them,
 // { type: [check, handle] }. `told`: { rings, missed, quiet, over }, who wants to hear about calls: `rings` also when the number is known at
 // last, `missed` before `quiet`, and seldom twice; it returns whether that has been stored. `over`: the end of any other call, also of one that
 // has only rung, and of an attempt to answer that has failed, though the phone may offer that call again, with another id. All but `quiet` get
 // { callId, number, sim, at, phone }, with the last phone.hello of that phone, and `over` { dir, activeAt, reason } as well.
-export function createBridge(config, { pages, tellPages }, extra, others, told) {
+export function createBridge(config, { pages, share, listen, tellPages }, extra, others, told) {
   const known = { ...FROM_PAGE, __proto__: null };
   for (const [type, [check]] of Object.entries(others)) known[type] = check;
   const placed = new Limiter({ max: 20, ms: HOUR }, { max: 100, ms: 24 * HOUR });
@@ -307,7 +310,7 @@ export function createBridge(config, { pages, tellPages }, extra, others, told) 
       case 'rtc.ice':
         if (page !== owner) return;
         if (m.type === 'rtc.offer') route = [m];
-        if (m.type === 'rtc.ice') route.push(m);
+        if (m.type === 'rtc.ice' && route.length <= MAX_ROUTE) route.push(m);
         send(line.ws, m);
     }
   }
@@ -316,8 +319,9 @@ export function createBridge(config, { pages, tellPages }, extra, others, told) 
     if (m.type === 'phone.hello') {
       const { model, version, sims, busy, can } = m;
       return setInfo(phone, {
-        id, model: isText(model) ? model : '', version: isText(version) ? version : '', sims: Array.isArray(sims) ? sims.filter(Boolean).map(simOf) : [],
-        busy: busy === true, can: Array.isArray(can) ? can.filter(isText) : [], own: phone.own,
+        id, model: isText(model) ? short(model) : '', version: isText(version) ? short(version) : '',
+        sims: Array.isArray(sims) ? sims.filter(Boolean).slice(0, MAX_SIMS).map(simOf) : [],
+        busy: busy === true, can: Array.isArray(can) ? can.filter(isText).slice(0, MAX_CAN).map(short) : [], own: phone.own,
       });
     }
     if (m.type === 'call.incoming') return ringing(phone, m);
@@ -375,8 +379,14 @@ export function createBridge(config, { pages, tellPages }, extra, others, told) 
 
   return {
     addPage(ws, login) {
+      if (share.isUsedUp()) return ws.terminate();
       pages.add(ws);
-      send(ws, { type: 'hello', phones: list(), call, ...extra(login) });
+      if (pages.size > config.limits.pages) {
+        const oldest = [...pages].find(page => page !== owner);
+        gone(oldest);
+        oldest.terminate();
+      }
+      share.use(() => send(ws, { type: 'hello', phones: list(), call, ...extra(login) }));
       listen(ws, '网页', known, m => {
         if (!pages.has(ws)) return;
         if (others[m.type]) others[m.type][1](ws, m);

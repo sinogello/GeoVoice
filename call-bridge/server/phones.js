@@ -7,6 +7,7 @@ import { Limiter } from './limiter.js';
 import { send as tellPage } from './pages.js';
 
 const SYNC_LIMIT = 1024 * 1024;
+const MAX_EVENTS = 100; // the app reports 20 at most
 const MAX_WAIT = 300;
 
 const text = (value, max = 100) => (typeof value === 'string' ? value.replaceAll('\0', '').slice(0, max) : '');
@@ -18,9 +19,10 @@ const cleanLine = line => ({
 });
 
 // `drop(id)` ends the connection of the call program on this phone, because its token has ended.
-export function createPhones(config, store, { tellPages }, sms, { askCode, counted, drop }) {
+export function createPhones(config, store, { share, tellPages }, sms, { askCode, counted, drop }) {
   const { q, transaction } = store;
-  const syncs = new Limiter({ max: config.limits.syncs, ms: 60_000, perKey: true }); // ends any loop between phone and server
+  const syncs = new Limiter({ max: config.limits.syncs, ms: 60_000, perKey: true }, { max: config.limits.allSyncs, ms: 60_000 }); // ends any loop between phone and server
+  let bodies = 0; // of requests that are on their way: they are in memory
   const held = new Map(); // device id -> { res, timer }
   const recent = new Map(); // device id -> timer; also online for a while after its last answer
   let told = null;
@@ -120,20 +122,27 @@ export function createPhones(config, store, { tellPages }, sms, { askCode, count
     q.info.run(text(phone.model), text(phone.version), Number(phone.canSend === true), JSON.stringify(problems), telegram, id);
     if (!Array.isArray(phone.lines)) return; // the app may not read them
     q.unplug.run(id);
-    for (const { sub, slot, carrier, name, number, country } of phone.lines.map(cleanLine)) if (sub >= 0) q.plug.run(id, sub, slot, carrier, name, number, country);
+    const { lines: max } = config.limits;
+    for (const { sub, slot, carrier, name, number, country } of phone.lines.slice(0, max).map(cleanLine)) if (sub >= 0) q.plug.run(max, id, sub, slot, carrier, name, number, country);
   }
 
   async function sync(req, res) {
     const id = caller(req);
     if (!id) return reply(res, 401);
-    const pause = syncs.wait(id);
+    const pause = bodies < config.limits.bodies && !share.isUsedUp() ? syncs.wait(id) : 5000;
     if (pause) return reply(res, 429, { 'Retry-After': Math.ceil(pause / 1000) });
     syncs.add(id);
-    const body = await readJson(req, res, SYNC_LIMIT);
+    bodies++;
+    const body = await readJson(req, res, SYNC_LIMIT).finally(() => { bodies--; });
     if (!body) return;
     if (!caller(req)) return reply(res, 401); // removed while the body was on its way
+    share.use(() => take(id, body, res));
+  }
 
+  function take(id, body, res) {
     const events = Array.isArray(body.events) ? body.events : [];
+    // The app sends each of them alone then, so that only what cannot be stored stays out.
+    if (events.length > MAX_EVENTS || !sms.hasRoom(events)) return reply(res, 413);
     const now = Date.now();
     // All or nothing: an error in here has to end in a 500, because the phone deletes what a 200 has confirmed.
     const { send, changed } = transaction(() => {
@@ -189,6 +198,7 @@ export function createPhones(config, store, { tellPages }, sms, { askCode, count
 
   return {
     list, online, pair, sync, wake,
+    hasRoom: () => q.devices.all().length < config.limits.phones,
     // It is somebody else's from now on, and gets another token at this moment.
     leave: id => remove(id, 200, () => q.leave.run(id)),
     fromPage: {

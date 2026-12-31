@@ -8,6 +8,7 @@ import { createCodes } from './codes.js';
 import { loadConfig } from './config.js';
 import { guard, logError, refuse, reply, secure, TEXT } from './http.js';
 import { createLogins } from './logins.js';
+import { isFull } from './pages.js';
 import { fileAt, loadPublic } from './static.js';
 import { openStore } from './store.js';
 
@@ -68,9 +69,10 @@ secure({
 async function pairDevice(req, res) {
   const found = await codes.check(req, res, /^[0-9a-f]{64}$/);
   if (!found) return;
-  const before = access.byPhone.get(found.phoneId);
+  const before = access.byPhone.get(found.phoneId), { phones } = accounts.get(found.user);
+  if (before?.user !== found.user && !phones.hasRoom()) return reply(res, 507);
   if (before && before.user !== found.user) accounts.get(before.user).phones.leave(before.id);
-  accounts.get(found.user).phones.pair(res, found);
+  phones.pair(res, found);
 }
 
 function syncDevice(req, res) {
@@ -117,12 +119,15 @@ server.on('clientError', (error, socket) => {
   else socket.destroy();
 });
 
-const sockets = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 64 * 1024 });
+const sockets = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 64 * 1024, maxFragments: 100, maxBufferedChunks: 1000, closeTimeout: 5000 });
 
 function keepAlive(ws) {
   const beat = setInterval(() => ws.ping(), config.timers.ping);
   const silence = setTimeout(() => ws.terminate(), config.timers.silent);
-  for (const event of ['message', 'ping', 'pong']) ws.on(event, () => silence.refresh());
+  for (const event of ['message', 'ping', 'pong']) ws.on(event, () => {
+    silence.refresh();
+    if (isFull(ws)) ws.terminate(); // it goes on asking and does not take the answers
+  });
   ws.on('close', () => {
     clearInterval(beat);
     clearTimeout(silence);

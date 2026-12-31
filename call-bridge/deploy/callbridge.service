@@ -18,6 +18,8 @@ PrivateTmp=yes
 PrivateDevices=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
+# It takes about 100 MB. If it ever goes far beyond that, it alone is started again, and nothing else on the server has to end for it.
+MemoryMax=60%
 Restart=always
 RestartSec=2
 

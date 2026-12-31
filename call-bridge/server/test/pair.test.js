@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import http from 'node:http';
 import { test } from 'node:test';
 import { App, CN, HK, incoming, openApp, sendSms, status } from './app.js';
@@ -87,6 +88,22 @@ test('guessing the code', async t => {
     const body = JSON.stringify({ code, phoneId });
     assert.equal((await request(server, 'POST', '/device/pair', { headers: from('203.0.113.4'), body })).status, 400);
   }
+});
+
+test('guesses at the same time count as well', async t => {
+  const server = await startServer(t);
+  const page = await openPage(server), code = await newCode(page), body = JSON.stringify({ code: wrong(code), phoneId: 'a'.repeat(64) });
+  const guess = () => {
+    const req = http.request({ host: '127.0.0.1', port: server.port, method: 'POST', path: '/device/pair', agent: false, headers: { ...from('203.0.113.1'), 'Content-Length': body.length } });
+    const answer = once(req, 'response').then(([res]) => res.resume().statusCode);
+    req.flushHeaders();
+    return { req, answer };
+  };
+  const guesses = Array.from({ length: 60 }, guess);
+  await sleep(300); // all of them are here before the first one says its code
+  for (const { req } of guesses) req.end(body);
+  const answers = await Promise.all(guesses.map(({ answer }) => answer));
+  assert.deepEqual([403, 429].map(code => answers.filter(one => one === code).length), [5, 55]);
 });
 
 test('a phone that is paired again never gets what it may have sent already', async t => {

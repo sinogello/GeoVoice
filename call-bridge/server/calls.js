@@ -8,7 +8,9 @@ const Y2020 = Date.UTC(2020);
 const FAILED = ['rtc_failed', 'client_lost', 'phone_busy', 'phone_lost', 'error'];
 const worth = reason => (FAILED.includes(reason) ? 0 : reason === 'missed' ? 1 : 2);
 
-export function createCalls({ q, transaction, wipe }, { tellPages }) {
+export function createCalls(config, { q, transaction, wipe }, { tellPages }) {
+  let added = 0;
+
   const show = () => ({
     calls: q.calls.all(SHOWN).map(({ model, own, label, slot, ...call }) => ({ ...call, line: lineName(own, label, slot, model) })),
     missed: q.missed.get().n,
@@ -27,6 +29,7 @@ export function createCalls({ q, transaction, wipe }, { tellPages }) {
       if (before) return better ? q.endCall.run(callId, number, activeAt, now, reason, before.seq) : {};
       const attempt = dir === 'in' && q.attempt.get(number, model, slot, began - 3000);
       if (attempt && FAILED.includes(attempt.reason)) return q.endCall.run(callId, number, activeAt, now, reason, attempt.seq);
+      if (added++ % 100 === 0) q.forgetCalls.run(config.limits.calls);
       return q.addCall.run(callId, dir, number, model, own, label, slot, began, activeAt, now, reason);
     });
     if (changes) tell();

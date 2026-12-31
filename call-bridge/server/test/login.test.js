@@ -105,7 +105,7 @@ test('forged, altered and missing cookies are refused', async t => {
   assert.deepEqual(await statuses([me(server, one), me(server, two)]), [204, 204]);
 });
 
-test('five failures close an address, and strangers cannot lock the owner out', async t => {
+test('an address is refused after five wrong tickets, and the right one gets in all the same', async t => {
   const server = await startServer(t);
   // At the same time, so that attempts still being checked count too.
   const burst = await Promise.all(Array.from({ length: 12 }, () => login(server, 'wrong', { ip: '192.0.2.10' })));
@@ -113,19 +113,31 @@ test('five failures close an address, and strangers cannot lock the owner out', 
   const limited = burst.filter(res => res.status === 429);
   assert.equal(limited.length, 7);
   for (const res of limited) assert.ok(res.headers['retry-after'] > 590 && res.headers['retry-after'] <= 600);
-  const ticket = await adminTicket(server);
-  assert.equal((await login(server, ticket, { ip: '192.0.2.10' })).status, 429, 'not even the right ticket gets in');
-  assert.equal((await login(server, ticket, { ip: '192.0.2.11' })).status, 204, 'other addresses are not affected');
+  assert.equal((await login(server, undefined, { ip: '192.0.2.10' })).status, 204, 'nobody finds it by trying');
+  assert.equal((await login(server, 'wrong', { ip: '192.0.2.10' })).status, 429);
+  assert.equal((await login(server, 'wrong', { ip: '192.0.2.11' })).status, 401, 'other addresses are not affected');
 
   const fail = async (from, to) => {
     for (let n = from; n < to; n++) assert.deepEqual(await statuses(Array.from({ length: 5 }, () => login(server, 'wrong', { ip: `198.51.100.${n}` }))), Array(5).fill(401));
   };
   await fail(0, 198);
-  assert.equal((await login(server, undefined, { ip: '192.0.2.99' })).status, 204, 'after nearly a thousand failures elsewhere');
-  await fail(198, 199);
-  const { status, headers } = await login(server, undefined, { ip: '192.0.2.99' });
+  for (const _ of [1, 2, 3, 4]) assert.equal((await login(server, 'wrong', { ip: '192.0.2.99' })).status, 401);
+  const { status, headers } = await login(server, 'wrong', { ip: '192.0.2.99' });
   assert.equal(status, 429, 'a thousand');
   assert.ok(headers['retry-after'] > 3500 && headers['retry-after'] <= 3600);
+  assert.equal((await login(server, undefined, { ip: '192.0.2.99' })).status, 204, 'strangers cannot keep anybody out');
+  assert.equal(server.out.match(/登录失败/g).length, 1000, 'nor fill the log');
+});
+
+test('all addresses that one person has with IPv6 count as one', async t => {
+  const server = await startServer(t);
+  const wrong = ip => login(server, 'wrong', { ip }).then(({ status }) => status);
+  for (const ip of ['2001:db8:5::1', '2001:db8:5:1::', '2001:DB8:0005:ffff:1:2:3:4', '2001:db8:5:0:0:0:0:9', '2001:db8:5::192.0.2.1']) assert.equal(await wrong(ip), 401, ip);
+  assert.equal(await wrong('2001:db8:5:aaaa:bbbb::'), 429);
+  for (const ip of ['2001:db8:6::1', '2001:db8::5:1', '::1', '::ffff:192.0.2.7', '192.0.2.7']) assert.equal(await wrong(ip), 401, ip);
+  for (let n = 0; n < 3; n++) assert.equal(await wrong('192.0.2.7'), 401);
+  assert.equal(await wrong('::ffff:192.0.2.7'), 429, 'the same address in another form');
+  assert.match(server.out, /登录失败 2001:db8:5:1:: wrong/, 'the log has all of it');
 });
 
 test('right tickets and unusable requests are not failures', async t => {

@@ -2,7 +2,7 @@
 // "Users" in PROTOCOL.md.
 import { createHmac, randomBytes, randomInt, timingSafeEqual, verify } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { clearedCookie, clientIp, cookieOf, oldCookie, readCookie, sha256 } from './auth.js';
+import { clearedCookie, clientIp, clientNet, cookieOf, oldCookie, readCookie, sha256 } from './auth.js';
 import { guard, logError, readJson, reply, replyJson } from './http.js';
 import { Limiter } from './limiter.js';
 import { send } from './pages.js';
@@ -50,7 +50,7 @@ const nameOf = ({ headers: { 'user-agent': agent = '' } }) => [which(SYSTEMS, ag
 // `accounts`: by user, what runs for them. `open(user)` makes one, `close(user)` resolves once it has come to an end.
 export function createLogins(config, store, { build, accounts, codes, open, close }) {
   const { access, transaction, wipe } = store;
-  // A ticket is long and random, so the overall limit can be generous: a low one would let strangers keep everybody out.
+  // Of wrong tickets. A right one always gets in, or strangers could keep everybody out. It is long and random, so nobody finds one by trying.
   const failures = new Limiter({ max: 5, ms: 10 * 60_000, perKey: true }, { max: 1000, ms: 3600_000 });
   // How often the owner hears that a device has another key: two with the same cookie could take turns until somebody touches the page.
   const changes = new Limiter({ max: 3, ms: 3600_000, perKey: true });
@@ -109,16 +109,16 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     // An open page from before v7 calls it `code`, and has no nonce.
     const { ticket = body.code, nonce = randomBytes(12).toString('hex') } = body;
     if (typeof ticket !== 'string' || typeof nonce !== 'string' || !/^[\w-]{16,64}$/.test(nonce)) return reply(res, 400);
-    const ip = clientIp(req);
-    const wait = failures.wait(ip);
-    if (wait) return reply(res, 429, { 'Retry-After': Math.ceil(wait / 1000) });
-
-    const typed = inOneForm(ticket), mark = sha256(nonce), now = Date.now();
+    const ip = clientIp(req), typed = inOneForm(ticket), mark = sha256(nonce), now = Date.now();
     const found = access.byTicket.get(sha256(typed)); // { user, until, by, login, nonce }
     const again = found?.login && timingSafeEqual(found.nonce, mark);
     const reason = !found ? 'wrong' : found.login && !again ? 'used' : now >= found.until ? 'expired' : null;
+    if (reason === 'wrong') {
+      const from = clientNet(req), wait = failures.wait(from);
+      if (wait) return reply(res, 429, { 'Retry-After': Math.ceil(wait / 1000) });
+      failures.add(from);
+    }
     if (reason) {
-      if (reason === 'wrong') failures.add(ip);
       console.log(`登录失败 ${ip} ${reason}`);
       return replyJson(res, { reason }, 401);
     }
@@ -128,6 +128,7 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     const before = !again && readCookie(req) && who(req); // a browser that has lost its key; the new cookie takes the place of that one
     if (!again) {
       transaction(() => {
+        if (found.user !== ADMIN) access.forgetEnded.run(found.user); // nobody else can have a cookie from the time of the access code
         access.enter.run(id, found.user, sha256(secret), name, now, now, now); // the ticket has just been typed
         access.useTicket.run(id, mark, found.user);
       });
@@ -137,6 +138,7 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     if (again) return;
     guard(() => announce(found, name || UNKNOWN));
     if (before) guard(() => end(before.user, before.id));
+    guard(() => thin(found.user));
     guard(() => tell(found.user));
   }
 
@@ -260,6 +262,12 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     if (lost) codes.forget(user); // it may be on the screen there
     cut(user, id);
     tell(user);
+  }
+
+  // Nobody has that many devices. Those that are not here, and have not been for the longest, go.
+  function thin(user) {
+    const all = list(user).reverse().sort((a, b) => b.online - a.online || b.seenAt - a.seenAt);
+    all.slice(config.limits.logins).forEach(({ id }) => end(user, id));
   }
 
   function endOlder() {

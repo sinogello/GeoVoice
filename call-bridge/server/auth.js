@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
@@ -45,7 +46,17 @@ export function oldCookie(key, req) {
 
 // Caddy runs on this machine and appends the caller's address; from anywhere else the header is a claim.
 export function clientIp({ socket, headers }) {
-  const peer = (socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const plain = ip => ip.replace(/^::ffff:(?=[\d.]+$)/i, '');
+  const peer = plain(socket.remoteAddress ?? '');
   const forwarded = /^(127\.|::1$)/.test(peer) && headers['x-forwarded-for'];
-  return forwarded ? forwarded.split(',').at(-1).trim() : peer;
+  return forwarded ? plain(forwarded.split(',').at(-1).trim()) : peer;
+}
+
+// Who counts as one for the limits. With IPv6 anybody has more addresses than could ever be counted, but they all begin with the same 48 bits.
+export function clientNet(req) {
+  const ip = clientIp(req);
+  if (!isIPv6(ip)) return ip;
+  const [head, tail = []] = ip.split('::').map(part => part.split(':').filter(Boolean));
+  const groups = [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return groups.slice(0, 3).map(group => parseInt(group, 16).toString(16)).join(':');
 }

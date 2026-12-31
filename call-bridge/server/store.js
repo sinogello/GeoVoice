@@ -199,6 +199,7 @@ export function openStore(file) {
     touch: sql('UPDATE login SET touched = ? WHERE id = ? AND touched IS NOT NULL'),
     end: sql('UPDATE login SET secret = NULL, key = NULL WHERE id = ? AND user = ? AND secret IS NOT NULL'),
     endAll: sql('UPDATE login SET secret = NULL, key = NULL WHERE user = ?'),
+    forgetEnded: sql('DELETE FROM login WHERE user = ? AND secret IS NULL'),
     older: sql("SELECT (SELECT made_at FROM user WHERE id = 1) AS since, EXISTS (SELECT 1 FROM setting WHERE name = 'no old cookies') AS over"),
     endOlder: sql("INSERT INTO setting (name, value) VALUES ('no old cookies', '1') ON CONFLICT DO NOTHING"),
 
@@ -206,6 +207,7 @@ export function openStore(file) {
     byPhone: sql('SELECT id, user FROM device WHERE phone_id = ?'),
     caller: sql('SELECT user, secret FROM caller WHERE id = ?'),
     callers: sql('SELECT id, model FROM caller WHERE user = ? AND secret IS NOT NULL ORDER BY made_at, rowid'),
+    callerCount: sql('SELECT count(*) AS n FROM caller WHERE user = ?'),
     pairCaller: sql(`INSERT INTO caller (id, user, secret, model, made_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET user = excluded.user, secret = excluded.secret, model = excluded.model, made_at = excluded.made_at`),
     forgetCaller: sql('UPDATE caller SET secret = NULL WHERE id = ? AND user = ? AND secret IS NOT NULL'),
@@ -224,6 +226,11 @@ export function openStore(file) {
     const MINE = `user = ${user} AND deleted = 0`, LAST = `(SELECT coalesce(max(seq), 0) FROM message WHERE user = ${user})`;
     const ERASE = `UPDATE message SET deleted = 1, thread = '', address = '', text = '' WHERE ${MINE} AND coalesce(state, '') NOT IN ('queued', 'accepted')`;
     const NAME = user === 1 ? '?' : `'${user}/' || ?`;
+    const QUEUED = "state IN ('queued', 'accepted') AND state = 'queued'"; // the first half only says which index to use: message_open
+    // About what a message takes up on the disk. The address is the thread as well, and that stands in two indexes.
+    const SIZE = 'octet_length(text) + 4 * octet_length(address) + 300';
+    // Another line for the phone ?2, if it has less than ?1 of them. One that it has already does not need any room.
+    const ROOM = '((SELECT count(*) FROM line WHERE device_id = ?2) < ?1 OR EXISTS (SELECT 1 FROM line WHERE device_id = ?2 AND sub = ?3))';
     const q = {
       devices: sql(`SELECT id, secret IS NOT NULL AS paired, model, version, can_send AS canSend, problems, seen_at AS seenAt,
         telegram, telegram_wish AS wish FROM device WHERE user = ${user} ORDER BY rowid`),
@@ -241,10 +248,11 @@ export function openStore(file) {
       wish: sql(`SELECT telegram_wish AS telegram FROM device WHERE id = ? AND user = ${user}`),
       switchTelegram: sql(`UPDATE device SET telegram_wish = ? WHERE id = ? AND user = ${user} AND secret IS NOT NULL AND telegram IS NOT NULL`),
       unplug: sql('UPDATE line SET active = 0 WHERE device_id = ?'),
-      plug: sql(`INSERT INTO line (device_id, sub, slot, carrier, name, number, country, active) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+      plug: sql(`INSERT INTO line (device_id, sub, slot, carrier, name, number, country, active) SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1 WHERE ${ROOM}
         ON CONFLICT (device_id, sub) DO UPDATE SET slot = excluded.slot, carrier = excluded.carrier, name = excluded.name,
         number = excluded.number, country = excluded.country, active = 1`),
-      meet: sql("INSERT INTO line (device_id, sub, slot, carrier, name, number, country, active) VALUES (?, ?, ?, '', '', '', '', 0) ON CONFLICT DO NOTHING"),
+      meet: sql(`INSERT INTO line (device_id, sub, slot, carrier, name, number, country, active) SELECT ?2, ?3, ?4, '', '', '', '', 0 WHERE ${ROOM}
+        ON CONFLICT DO NOTHING`),
       lineOf: sql('SELECT id, country FROM line WHERE device_id = ? AND sub = ?'),
       line: sql(`SELECT line.id, line.country, device.id AS device, device.can_send AS canSend FROM line JOIN device ON device.id = line.device_id
         WHERE line.id = ? AND line.active = 1 AND device.secret IS NOT NULL AND device.user = ${user}`),
@@ -256,9 +264,9 @@ export function openStore(file) {
       settle: sql(`UPDATE message SET state = ?, error = ? WHERE seq = ? RETURNING ${MESSAGE}, deleted`),
       open: sql(`SELECT seq, handed_at AS handedAt FROM message WHERE device_id = ? AND state IN ('queued', 'accepted') ORDER BY seq`),
       late: sql(`UPDATE message SET state = 'failed', error = 'phone_offline'
-        WHERE user = ${user} AND state = 'queued' AND handed_at IS NULL AND abs(? - stored_at) >= ? RETURNING ${MESSAGE}, deleted`),
+        WHERE user = ${user} AND ${QUEUED} AND handed_at IS NULL AND abs(? - stored_at) >= ? RETURNING ${MESSAGE}, deleted`),
       pending: sql(`SELECT m.seq, m.id, line.sub, m.address AS "to", m.text, m.stored_at AS storedAt, m.handed_at AS handedAt
-        FROM message m JOIN line ON line.id = m.line_id WHERE m.device_id = ? AND m.state = 'queued' ORDER BY m.seq`),
+        FROM message m JOIN line ON line.id = m.line_id WHERE m.device_id = ? AND ${QUEUED} ORDER BY m.seq`),
       hand: sql(`UPDATE message SET handed_at = ? WHERE seq = ? RETURNING ${MESSAGE}, deleted`),
       parts: sql(`SELECT coalesce(sum(parts), 0) AS n FROM message WHERE user = ${user} AND dir = 'out' AND stored_at > ? AND error <> 'phone_offline'`),
       look: sql(`UPDATE user SET seen = min(?, ${LAST}) WHERE id = ${user} AND seen < min(?, ${LAST})`),
@@ -273,6 +281,8 @@ export function openStore(file) {
       page: sql(`SELECT ${MESSAGE} FROM message WHERE ${MINE} AND thread = ? AND seq < ? ORDER BY seq DESC LIMIT ?`),
       whose: sql(`SELECT line.number, line.name, line.carrier, line.slot, device.model FROM line JOIN device ON device.id = line.device_id
         WHERE line.id = ?`),
+      stored: sql(`SELECT coalesce(sum(${SIZE}), 0) AS n FROM message WHERE user = ${user}`),
+      size: sql(`SELECT ${SIZE} AS n FROM message WHERE seq = ?`),
 
       calls: sql(`SELECT seq, dir, number, model, own, label, slot, at, active_at AS activeAt, ended_at AS endedAt, reason FROM call
         WHERE ${MINE} ORDER BY at DESC, seq DESC LIMIT ?`),
@@ -286,13 +296,14 @@ export function openStore(file) {
       missed: sql(`SELECT count(*) AS n FROM call WHERE ${MINE} AND reason = 'missed' AND seen = 0`),
       noticed: sql(`UPDATE call SET seen = 1 WHERE ${MINE} AND seq <= ? AND reason = 'missed' AND seen = 0`),
       clear: sql(`UPDATE call SET deleted = 1, number = '', model = '', own = '', label = '' WHERE ${MINE} AND seq <= ?`),
+      forgetCalls: sql(`DELETE FROM call WHERE user = ${user} AND seq <= (SELECT seq FROM call WHERE user = ${user} ORDER BY seq DESC LIMIT 1 OFFSET ?)`), // all but so many
 
       setting: sql(`SELECT value FROM setting WHERE name = ${NAME}`),
       set: sql(`INSERT INTO setting (name, value) VALUES (${NAME}, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`),
       unset: sql(`DELETE FROM setting WHERE name = ${NAME}`),
     };
     return {
-      q, transaction, wipe,
+      user, q, transaction, wipe,
       count: () => ({ ...q.count.get() }), // { unread, seen }
       spent: now => ({ hour: q.parts.get(now - HOUR).n, day: q.parts.get(now - 24 * HOUR).n }),
     };

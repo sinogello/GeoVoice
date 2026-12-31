@@ -183,7 +183,7 @@ test('read in its thread', async t => {
 test('threads and messages by the page', async t => {
   const server = await startServer(t);
   const { page, app } = await openApp(server, { lines: [CN, HK] });
-  await app.sync({ events: Array.from({ length: 120 }, (_, n) => incoming({ from: `106${1000 + n % 60}`, text: `${n}` })) });
+  for (const _ of [1, 2]) await app.sync({ events: Array.from({ length: 60 }, (_, n) => incoming({ from: `106${1000 + n}`, text: `${n}` })) });
   await app.sync({ events: Array.from({ length: 70 }, (_, n) => incoming({ from: '95588', text: `${n}` })) });
   const first = await page.ask('sms.threads');
   assert.deepEqual([first.threads.length, first.more, first.before, first.threads[0].key, first.threads[0].last.text], [50, true, undefined, '95588', '69']);
