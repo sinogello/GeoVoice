@@ -218,7 +218,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     ])
     bar.items = [
       menu("GeoVoice", [
-        item("关于 GeoVoice", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+        item("关于 GeoVoice", #selector(about)), .separator(),
         item("设置…", #selector(showSettings), ","), item("服务器地址…", #selector(askForServer)),
         item("来电时响铃", #selector(toggleRinging)), item("登录这台 Mac 时自动打开", #selector(toggleLogin)), .separator(),
         item("隐藏 GeoVoice", #selector(NSApplication.hide), "h"), item("隐藏其他", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),
@@ -261,6 +261,21 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     return true
   }
 
+  /// The version and the copyright macOS adds from Info.plist.
+  @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.credits: licence]) }
+
+  var licence: NSAttributedString {
+    let middle = NSMutableParagraphStyle()
+    middle.alignment = .center
+    let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor, .paragraphStyle: middle]
+    let text = NSMutableAttributedString(string: "这是自由软件：可以按照 GNU Affero 通用公共许可证（AGPL）第 3 版使用、修改和分发它。它没有任何担保。\n\n", attributes: plain)
+    func link(_ title: String, _ to: URL?) { text.append(NSAttributedString(string: title, attributes: to.map { plain.merging([.link: $0]) { $1 } } ?? plain)) }
+    link("源代码", URL(string: "https://github.com/sinogello/GeoVoice"))
+    text.append(NSAttributedString(string: "　", attributes: plain))
+    link("许可证全文", Bundle.main.url(forResource: "LICENSE", withExtension: "txt"))
+    return text
+  }
+
   @objc private func toggleRinging() {
     ring.loud.toggle()
     UserDefaults.standard.set(ring.loud, forKey: "ringing")
@@ -268,6 +283,15 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
   @objc private func toggleLogin() {
     let login = SMAppService.mainApp
+    // Opened where it was downloaded to, it runs from a place that macOS makes up anew each time, and at the next login nothing would be there.
+    if login.status != .enabled, Bundle.main.bundlePath.contains("/AppTranslocation/") {
+      let alert = NSAlert()
+      alert.messageText = "先把 GeoVoice 放进“应用程序”"
+      alert.informativeText = "退出它，把它拖进“应用程序”文件夹，再从那里打开。不然下次登录这台 Mac 时找不到它。"
+      alert.window.preventsApplicationTerminationWhenModal = false
+      show()
+      return alert.beginSheetModal(for: window.attachedSheet ?? window)
+    }
     do {
       switch login.status {
       case .enabled: try login.unregister()

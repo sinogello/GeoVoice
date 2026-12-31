@@ -259,7 +259,15 @@ bash deploy/ticket.sh
 
 ## 6 装 Mac App
 
-照[Mac App](call-bridge/README.md#mac-app)做。它要在自己的 Mac 上编译，不需要苹果的开发者账号。
+需要 macOS 14 以上。只在苹果芯片的 Mac 上试过，Intel 的应该也行。
+
+1. 用 Mac 的浏览器打开[发布页](../../releases)，下载 `GeoVoice-Mac-….zip`，解压，把里面的 GeoVoice 拖进「应用程序」文件夹。**先拖进去，再打开。**
+2. 打开它。macOS 会拦下来，说 Apple 无法验证它是否包含恶意软件。这是因为它没有经过苹果的公证，公证要付费的开发者账号。点「完成」，不要点「移到废纸篓」。
+3. 在一小时以内，打开「系统设置」→「隐私与安全性」（macOS 27 里叫「隐私与安全」），往下滚到「安全性」，点 GeoVoice 旁边的「仍要打开」。再问的话还是选打开，要密码就输入这台 Mac 的登录密码。以后就能直接打开了。看不到「仍要打开」的，先再打开一次 App，再回来看。这一步见[苹果的说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+4. 它先问服务器地址：填 `https://` 加服务器的公网 IP，就是在浏览器里打开网页用的那个地址，点「保存」。
+5. 接着登录、给权限，见[Mac App](call-bridge/README.md#mac-app)。
+
+不想用下载来的，也可以[自己编译](call-bridge/README.md#自己编译-mac-app)。
 
 ## 7 更多的设备和人
 
@@ -281,6 +289,7 @@ bash deploy/ticket.sh
 | App 的「打电话」一栏有 ⚠️ | 后面写着原因和办法，照着做。有「重试」的先点它；再不行就重启手机，连上 Wi-Fi，过几分钟再看 |
 | 「这个浏览器打不了电话」 | 有的浏览器扩展会关掉网页通话（WebRTC）。在扩展里放行这个网站，或者换一个浏览器 |
 | 接通了，但有一边听不到 | 这个型号的声音可能接不通。先确认网页没有静音、浏览器允许了麦克风，再试一次 |
+| Mac 说 GeoVoice「已损坏，无法打开」 | 它和发布的不一样：下载不完整，解压时改动了文件，也可能被人改过。删掉，从[发布页](../../releases)重新下载，双击 zip 用 Mac 自带的功能解压。还是不行就[自己编译](call-bridge/README.md#自己编译-mac-app) |
 | 手机不让安装，说开发者没有经过验证 | Google 从 2027 年起会在各地[要求 App 的开发者登记身份](https://developer.android.com/developer-verification)，这个 App 没有登记。[用电脑安装](#用电脑安装)不受影响；也可以照手机的提示打开高级选项，等一天再装 |
 
 都不行的话，到 [Issues](../../issues) 里说一声，写上手机型号、系统版本，和 App 里「打电话」一栏的整段文字。**发之前把电话号码、服务器地址和各种码遮住。**
@@ -357,6 +366,8 @@ bash deploy/ticket.sh
 
 自己编译的 APK 签名不同，和发布的不能互相覆盖安装。要换的话，先在 App 的「打电话」里点「关闭」，等一分钟再卸载。卸载会清掉配对和 Telegram 的设置。
 
+Mac App 没有这样的签名可以核对，不放心的话就[自己编译](call-bridge/README.md#自己编译-mac-app)。
+
 ## 更新
 
 先更新服务器，再更新手机。
@@ -374,7 +385,7 @@ bash deploy/ticket.sh
   第一条里出现 `conflicts` 的话，先不要部署：你照[别的服务器](#别的服务器)改过的那几行，新版本也改了。运行 `git reset --hard` 换成新版本的文件，再照那张表改一遍。原来改了什么，用 `git stash show -p` 看。`private` 文件夹不受影响。
 
 - **安卓手机**：下载新的 APK，直接覆盖安装，设置都会留着。
-- **Mac App**：先退出它，在那台 Mac 的 `call-bridge` 文件夹里运行 `git pull --autostash`，再运行 `bash mac/build.sh`。
+- **Mac App**：先退出它，下载新的 zip，用里面的 GeoVoice 替换「应用程序」里旧的，再打开。macOS 会再拦一次，照[第 6 步](#6-装-mac-app)放行。登录和设置都会留着；如果又问服务器地址，照原来的填。自己编译的，在那台 Mac 的 `call-bridge` 文件夹里运行 `git pull --autostash`，再运行 `bash mac/build.sh`。
 
 ### 退回上一版
 

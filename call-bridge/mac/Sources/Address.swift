@@ -60,10 +60,12 @@ final class AddressPanel: NSPanel {
     save.target = self
     save.keyEquivalent = "\r"
     cancel.keyEquivalent = "\u{1b}"
-    let last = NSStackView(), all = NSStackView(views: [title, field, words, last])
+    let last = NSStackView(), all = NSStackView()
     last.setViews([wait], in: .leading)
     last.setViews([cancel, save], in: .trailing)
     all.orientation = .vertical
+    all.setViews([title, field, words], in: .top)
+    all.setViews([last], in: .bottom)   // the buttons stay where they are when the words get shorter
     all.alignment = .leading
     all.spacing = 10
     all.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
@@ -100,7 +102,8 @@ final class AddressPanel: NSPanel {
   }
 
   private func say(wrong: String?) {
-    words.stringValue = "\(wrong ?? "就是在浏览器里打开网页用的地址。")\n例如 https://example.com 或 https://203.0.113.10:8443"
+    let first = "GeoVoice 要连到你自己的服务器。还没有的话，先照 github.com/sinogello/GeoVoice 上的安装说明部署一台。\n\n这里填在浏览器里打开网页用的地址。"
+    words.stringValue = "\(wrong ?? (server == nil ? first : "就是在浏览器里打开网页用的地址。"))\n例如 https://example.com 或 https://203.0.113.10:8443"
     words.textColor = wrong == nil ? .secondaryLabelColor : .systemRed
   }
 
