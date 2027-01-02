@@ -8,6 +8,7 @@ import { createCodes } from './codes.js';
 import { loadConfig } from './config.js';
 import { guard, logError, refuse, reply, secure, TEXT } from './http.js';
 import { createLogins } from './logins.js';
+import { createRelayLink } from './relaylink.js';
 import { fileAt, loadPublic } from './static.js';
 import { openStore } from './store.js';
 
@@ -25,10 +26,11 @@ const { access } = store;
 const apple = config.barkKey && createApple(config);
 const codes = createCodes(config);
 const accounts = new Map(); // by the id of the user
+const relay = config.shareSocket && createRelayLink(config, store, accounts);
 
 function open(user) {
   accounts.set(user, createAccount(config, store.of(user), {
-    apple, build,
+    apple, build, relay,
     askCode: () => codes.ask(user),
     counted: () => logins.tellUsers(),
     hello: login => ({ ...logins.hello(user, login), ...callers.hello(user) }),
@@ -45,6 +47,7 @@ async function close(user) {
 const logins = createLogins(config, store, { build, accounts, codes, open, close });
 const callers = createCallers(config, store, { accounts, codes });
 access.users.all(0).forEach(({ id }) => open(id));
+relay?.connect();
 
 secure({
   'Content-Security-Policy': [

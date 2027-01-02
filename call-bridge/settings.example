@@ -1,5 +1,6 @@
 # 自己的服务器和手机。先在 call-bridge 里建一个 private 文件夹，把这个文件复制成 private/settings 再改。那个文件夹不提交到 Git。
-# deploy/ 和 mac/ 里的脚本读前两项，phone/phone.sh 只读最后一项，不用它的话可以不写。写在命令前面的值优先，例如只管其中一台手机：CB_SERIAL=xxxx ./phone/phone.sh status
+# deploy/ 和 mac/ 里的脚本读前两项，deploy.sh 还读第三项，phone/phone.sh 只读最后一项，不用它的话可以不写。写在命令前面的值优先，例如只管其中一台手机：CB_SERIAL=xxxx ./phone/phone.sh status
 : "${CB_HOST:=root@example.com}"      # 服务器的 SSH 登录名和地址
 : "${CB_PUBLIC_IP:=203.0.113.10}"     # 服务器的公网 IP，网页就在 https://<这个 IP>
+: "${SHARE:=off}"                     # 共享流量：自己的别的设备用手机的移动数据上网。要用就改成 on，再部署一次。先看 INSTALL.md 的「共享流量」
 : "${CB_SERIAL:=0123abcd}"            # 手机的序列号，adb devices 里能看到；有几台就都写上，用空格隔开：0123abcd 4567ef

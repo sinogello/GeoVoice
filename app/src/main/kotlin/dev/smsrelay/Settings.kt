@@ -3,7 +3,7 @@ package dev.smsrelay
 import android.content.Context
 
 /** App configuration, kept in private SharedPreferences (excluded from backups, see data_extraction_rules.xml). */
-class Settings(context: Context) {
+class Settings(context: Context) : Sharing.Kept {
     private val prefs = context.applicationContext.getSharedPreferences("config", Context.MODE_PRIVATE)
 
     var token: String
@@ -50,7 +50,39 @@ class Settings(context: Context) {
         }
 
     /** The same as [pairing], but null if the server does not know this phone any more. */
-    val server: Pairing? get() = pairing.takeUnless { rejected }
+    override val server: Pairing? get() = pairing.takeUnless { rejected }
+
+    override var sharing: Boolean
+        get() = prefs.getBoolean("sharing", false)
+        set(v) {
+            prefs.edit().putBoolean("sharing", v).commit()
+        }
+
+    override var shareRoaming: Boolean
+        get() = prefs.getBoolean("share_roaming", false)
+        set(v) {
+            prefs.edit().putBoolean("share_roaming", v).commit()
+        }
+
+    override var shareOpened: Long
+        get() = prefs.getLong("share_opened", 0)
+        set(v) {
+            prefs.edit().putLong("share_opened", v).commit()
+        }
+
+    override var shareTold: Long
+        get() = prefs.getLong("share_told", 0)
+        set(v) {
+            prefs.edit().putLong("share_told", v).commit()
+        }
+
+    override var shareOffered: Boolean?
+        get() = if (prefs.contains("share_offered")) prefs.getBoolean("share_offered", false) else null
+        set(v) = prefs.edit().apply { if (v == null) remove("share_offered") else putBoolean("share_offered", v) }.apply()
+
+    override var shareUsed: Sharing.Used
+        get() = Sharing.Used(prefs.getString("share_day", "").orEmpty(), prefs.getLong("share_used", 0))
+        set(v) = prefs.edit().putString("share_day", v.day).putLong("share_used", v.bytes).apply()
 
     /** The owner has switched calls on, see [Calls]. */
     var calls: Boolean

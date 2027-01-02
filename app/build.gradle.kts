@@ -25,7 +25,10 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    buildFeatures { buildConfig = true }
+    buildFeatures {
+        buildConfig = true
+        aidl = true
+    }
 
     signingConfigs {
         if (signing != null) create("published") {

@@ -21,7 +21,7 @@ test('a SIM call from hello to the far end hanging up', async t => {
   const page = await openPage(server);
   const { build, user, login, logins, older, users, callers, ...hello } = await page.next('hello');
   assert.match(build, /^[\w-]{12}$/);
-  assert.deepEqual(hello, { type: 'hello', phones: [], call: null, devices: [], unread: 0, seen: 0, bark: null, calls: [], missed: 0 });
+  assert.deepEqual(hello, { type: 'hello', phones: [], call: null, devices: [], unread: 0, seen: 0, bark: null, share: null, calls: [], missed: 0 });
   const phone = await openPhone(server);
   assert.deepEqual(await page.next('phones'), { type: 'phones', phones: [SHOWN] });
 

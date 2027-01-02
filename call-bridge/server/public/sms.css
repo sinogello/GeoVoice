@@ -173,12 +173,12 @@ header:has(.sure) #callPeer { display: none; }   /* room for the number the ques
 #pairCode { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .45em; margin-top: 18px; font-size: clamp(38px, 12.5vw, 52px); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; line-height: 1.2; }
 :is(#pairCode, .ticket).old { opacity: .3; text-decoration: line-through; }
 :is(#pairLeft, #loginTicketLeft) { font-variant-numeric: tabular-nums; text-align: center; }
-:is(#noCode, #noLoginTicket, #noUser) { display: block; margin: 6px auto -8px; }
-:is(#phoneList, #loginList, #userList) .dim { margin-top: 8px; font-size: 15px; }
-:is(#phoneList, #loginList, #userList) > li { margin: 14px 16px; padding: 6px 16px 14px; border-radius: 16px; background: var(--face); }
-:is(#phoneList, #loginList, #userList) header { gap: 12px; }
-:is(#phoneList, #loginList, #userList) header button { flex: none; }   /* however long the name beside it is */
-:is(#phones, #logins, #users) h2 { overflow: hidden; color: var(--ink); font-size: 18px; text-overflow: ellipsis; }
+:is(#noCode, #noClient, #doneClient, #noLoginTicket, #noUser) { display: block; margin: 6px auto -8px; }
+:is(#phoneList, #shareList, #loginList, #userList) .dim { margin-top: 8px; font-size: 15px; }
+:is(#phoneList, #shareList, #loginList, #userList) > li { margin: 14px 16px; padding: 6px 16px 14px; border-radius: 16px; background: var(--face); }
+:is(#phoneList, #shareList, #loginList, #userList) header { gap: 12px; }
+:is(#phoneList, #shareList, #loginList, #userList) header button { flex: none; }   /* however long the name beside it is */
+:is(#phones, #sharing, #logins, #users) h2 { overflow: hidden; color: var(--ink); font-size: 18px; text-overflow: ellipsis; }
 .status { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
 .status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--stop); }
 .status[data-look=on]::before { background: #1fa65a; }
@@ -187,9 +187,33 @@ header:has(.sure) #callPeer { display: none; }   /* room for the number the ques
 .problems { display: grid; gap: 8px; margin-top: 10px; }
 .problems:empty { display: none; }
 .problems .notice { font-size: 15px; }
-#phoneList .toggle { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+:is(#phoneList, #shareList) .toggle { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 #phoneList .toggle:has(+ :not([hidden])) { margin-bottom: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 #phoneList > li > .plain { margin-left: -4px; }
+
+#shareList { overflow-wrap: anywhere; }   /* an IPv6 address is longer than a line */
+.used { margin: 10px 0; font-variant-numeric: tabular-nums; }
+.used div { height: 8px; margin: 3px 0 8px; border-radius: 4px; background: var(--press); overflow: hidden; }
+.used i { display: block; height: 100%; background: var(--tint); }
+.used .full i { background: #e0a100; }
+#sharing .todo { margin-left: -6px; }
+#shareList form { display: grid; gap: 8px; margin: 2px 0 8px; }
+#shareList form label { display: flex; align-items: center; gap: 10px; }
+#shareList form input { flex: 1; min-width: 0; }
+#shareList form button { justify-self: end; }
+.tested div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tested div p { flex: 1 1 8em; padding: 8px 12px; border-radius: 12px; background: var(--bg); }
+.tested small { display: block; color: var(--dim); font-size: 14px; }
+.tested b { font-weight: 500; user-select: text; -webkit-user-select: text; }
+.clients li { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.clients h3 { font-size: 17px; font-weight: 500; }
+#shareList .clients .dim { margin-top: 0; }
+#sharing label:has(> .pick) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#sharing .pick { background-color: var(--bg); color: var(--ink); }
+#clientCard .dim { margin-top: 8px; font-size: 15px; }
+#proxy > div { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#proxy dt { flex: 0 0 5em; color: var(--dim); }
+#proxy dd { min-width: 0; word-break: break-all; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; user-select: text; -webkit-user-select: text; }   /* where I, l and 1 look different */
 
 #barkCard > :not([hidden]) ~ * { margin-top: 12px; }
 #bark .status { align-items: baseline; }
@@ -203,16 +227,16 @@ header:has(.sure) #callPeer { display: none; }   /* room for the number the ques
 #copyLoginTicket { display: block; margin: 4px auto -8px; }
 .status[data-look=idle]::before { background: var(--press); }
 .here { color: var(--dim); font-size: 15px; }
-:is(#logins, #users) .scroll > .dim { margin: 14px 16px 0; font-size: 15px; }
-#userForm { display: grid; gap: 10px; }
-#userForm label { color: var(--dim); font-size: 15px; }
+:is(#sharing, #logins, #users) .scroll > .dim { margin: 14px 16px 0; font-size: 15px; }
+:is(#clientForm, #userForm) { display: grid; gap: 10px; }
+:is(#clientForm, #userForm) label { color: var(--dim); font-size: 15px; }
 #userTicketIs { margin-top: 6px; font-size: 15px; }
-:is(#userName, #userList input) { padding: 0 14px; background: var(--bg); }
+:is(#clientName, #shareList form input, #userName, #userList input) { padding: 0 14px; background: var(--bg); }
 #userList form { display: flex; gap: 12px; margin-top: 8px; }
 #userList form button { flex: none; }
 #userList .todo { margin: 4px 0 0 -6px; }
 #userList .todo > :last-child { margin-left: auto; }   /* 移除 never comes up where 停用 was: a tap too many would be the first one on it */
-#userList .notice { margin-top: 8px; font-size: 15px; }
+:is(#shareList, #userList) .notice { margin-top: 8px; font-size: 15px; }
 #userList > li > .plain { margin-left: -4px; }
 
 @media (orientation: landscape) and (max-height: 480px) {

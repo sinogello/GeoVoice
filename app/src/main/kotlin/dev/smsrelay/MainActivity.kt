@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var enabled: Switch
     private lateinit var markRead: Switch
     private var calls: CallsSection? = null
+    private var sharing: SharingSection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         if (Maker.THIS == Maker.XIAOMI) miAutostart.visibility = View.VISIBLE
 
         calls = Web.attempt { CallsSection(this) }
+        sharing = Web.attempt { SharingSection(this) }
         onClick(R.id.connect) { connect() }
         onClick(R.id.changeAddress) { askAddress(it, settings.pairing?.address) }
         onClick(R.id.disconnect) { askDisconnect(it) }
@@ -186,6 +188,7 @@ class MainActivity : Activity() {
             .setMessage(
                 "以后收到的短信不再传到网页，网页上也不能用这台手机发短信。\n\n" +
                     (if (settings.calls) "打电话也会关闭，以后要重新开启。\n\n" else "") +
+                    (if (settings.sharing) "共享流量也会关闭，以后要重新打开。\n\n" else "") +
                     (if (waiting > 0) "还有 $waiting 条短信没有传到网页，断开后不会再传。\n\n" else "") +
                     "网页上已有的短信不受影响，" +
                     (if (settings.telegramOn == true) "Telegram 转发也不受影响。" else "但 Telegram 转发没有打开，以后收到的短信哪里都不会去。")
@@ -215,6 +218,7 @@ class MainActivity : Activity() {
             findViewById<View>(R.id.changeAddress).visibility = if (now?.paired == true) View.VISIBLE else View.GONE
             findViewById<View>(R.id.disconnect).visibility = if (now?.paired == false) View.GONE else View.VISIBLE
             if (Web.attempt { calls!!.draw() } == null) findViewById<TextView>(R.id.callsStatus).text = "⚠️ 程序出错，看不到状态"
+            if (Web.attempt { sharing!!.draw() } == null) findViewById<TextView>(R.id.shareStatus).text = "⚠️ 程序出错，看不到状态"
             showSwitch()
             refreshStatus()
             webStatus.removeCallbacks(this)
@@ -358,6 +362,7 @@ class MainActivity : Activity() {
             Web.attempt { calls?.pair(mayAsk = false) }
             return
         }
+        if (requestCode == REQ_SHARING) return // it works without it too
         val denied = permissions.filterIndexed { i, _ -> grantResults.getOrNull(i) != PackageManager.PERMISSION_GRANTED }
         // No rationale after a denial means the system won't ask again (or the setting is restricted).
         if (denied.isNotEmpty() && denied.none { shouldShowRequestPermissionRationale(it) }) {
@@ -483,6 +488,7 @@ class MainActivity : Activity() {
         private const val REQ_PERMISSIONS = 1
         private const val REQ_CONNECT = 2
         const val REQ_NOTIFICATIONS = 3
+        const val REQ_SHARING = 4
 
         /** AOSP / LineageOS Messaging: its notifications only offer "reply". */
         private val SMS_APPS_WITHOUT_READ_BUTTON = setOf("com.android.messaging")

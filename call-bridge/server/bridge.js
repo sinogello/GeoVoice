@@ -56,10 +56,11 @@ const MAX_SIMS = 10, MAX_CAN = 20;
 const MAX_ROUTE = 100; // a browser has a dozen or two
 
 // `extra(login)` returns what the other parts add to the hello of a page. `others` are the messages of a page that are for them,
-// { type: [check, handle] }. `told`: { rings, missed, quiet, over }, who wants to hear about calls: `rings` also when the number is known at
+// { type: [check, handle] }. `told`: { rings, missed, quiet, over, talks }, who wants to hear about calls: `rings` also when the number is known at
 // last, `missed` before `quiet`, and seldom twice; it returns whether that has been stored. `over`: the end of any other call, also of one that
 // has only rung, and of an attempt to answer that has failed, though the phone may offer that call again, with another id. All but `quiet` get
-// { callId, number, sim, at, phone }, with the last phone.hello of that phone, and `over` { dir, activeAt, reason } as well.
+// { callId, number, sim, at, phone }, with the last phone.hello of that phone, and `over` { dir, activeAt, reason } as well. `talks`: inCall() may
+// be another now.
 export function createBridge(config, { pages, share, listen, tellPages }, extra, others, told) {
   const known = { ...FROM_PAGE, __proto__: null };
   for (const [type, [check]] of Object.entries(others)) known[type] = check;
@@ -125,6 +126,7 @@ export function createBridge(config, { pages, share, listen, tellPages }, extra,
       placed.add();
     }
     begin(phone, { mode, number, sim, phoneMicMuted, by: 'page' });
+    told.talks();
     owner = page;
     const { callId } = call;
     send(page, { type: 'call.accepted', callId, mode, iceServers: iceServers(config, callId, 'c') });
@@ -190,6 +192,7 @@ export function createBridge(config, { pages, share, listen, tellPages }, extra,
     quiet();
     owner = page;
     call.by = 'page';
+    told.talks();
     note('网页接听');
     arm('answer', () => hangUp('rtc_failed'));
     send(page, { type: 'call.accepted', callId, mode: call.mode, iceServers: iceServers(config, callId, 'c') });
@@ -250,6 +253,7 @@ export function createBridge(config, { pages, share, listen, tellPages }, extra,
     if (ring) stopsRinging(line);
     Object.values(alarms).forEach(clearTimeout);
     call = owner = line = null;
+    told.talks();
     route = [];
     hushed = false;
     tellPages({ type: 'call.state', callId, state: 'ended', reason, activeAt: activeAt ?? undefined });
@@ -378,6 +382,9 @@ export function createBridge(config, { pages, share, listen, tellPages }, extra,
   }
 
   return {
+    // From the moment a page has started or taken one until it is over.
+    inCall: () => call?.by === 'page',
+
     addPage(ws, login) {
       if (share.isUsedUp()) return ws.terminate();
       pages.add(ws);

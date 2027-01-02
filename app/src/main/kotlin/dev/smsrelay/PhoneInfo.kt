@@ -25,6 +25,7 @@ object PhoneInfo {
             .put("problems", JSONArray(problems(context)))
             .put("telegram", Settings(context).telegramOn ?: JSONObject.NULL)
             .put("lines", if (lines == null) JSONObject.NULL else JSONArray(lines.map(::line)))
+            .put("share", Web.attempt { Sharing.get(context).json() }) // without it this is a phone that cannot share, and the rest goes on
     }
 
     private fun line(line: Line) = JSONObject().put("sub", line.sub).put("slot", line.slot).put("carrier", line.carrier)

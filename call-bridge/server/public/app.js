@@ -629,10 +629,11 @@ function renew() {
 }
 
 // Sends what is answered soon. A dead socket that the browser has not noticed would swallow it; during a call tick() looks for that.
-// But sms.seen and calls.seen are not always answered, and bark.test waits for Apple, up to 18 s.
+// But sms.seen and calls.seen are not always answered, bark.test waits for Apple, up to 18 s, and share.test for the phone, up to 25 s.
+const SLOW = { 'bark.test': 20_000, 'share.test': 27_000 };
 function request(m) {
   const sent = signal.send(m);
-  if (sent && !m.type.endsWith('.seen')) unanswered ||= setTimeout(() => { if (!call) signal.reconnect(); }, m.type === 'bark.test' ? 20_000 : ANSWER);
+  if (sent && !m.type.endsWith('.seen')) unanswered ||= setTimeout(() => { if (!call) signal.reconnect(); }, SLOW[m.type] ?? ANSWER);
   return sent;
 }
 

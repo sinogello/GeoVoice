@@ -22,7 +22,7 @@ class SyncService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // First of all: Android ends the whole process, Telegram included, if this comes too late.
-        Web.attempt { startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING) }
+        show()
         lastStartId = startId
         Web.attempt { watchNetworks() }
         Web.attempt { Web.get(this).serviceStarted(this) } ?: finish()
@@ -46,7 +46,12 @@ class SyncService : Service() {
         if (watches.isNotEmpty()) return
         // What the app uses, and what lies below a VPN: when that changes, the first one says nothing.
         val used = NetworkWatch(connectivity.activeNetwork, false)
-        val below = NetworkWatch(null, true)
+        val below = object : NetworkWatch(null, true) {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                wayChanged(network, capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+
+            override fun onLost(network: Network) = wayChanged(null, false)
+        }
         watches = listOf(used, below)
         connectivity.registerDefaultNetworkCallback(used)
         val noVpn = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -54,8 +59,13 @@ class SyncService : Service() {
         connectivity.registerBestMatchingNetworkCallback(noVpn, below, Handler(mainLooper))
     }
 
+    /** Sharing goes by what lies below a VPN. Android says what kind of network it is right after it is there, and then again all day long. */
+    private fun wayChanged(network: Network?, mobile: Boolean) {
+        Web.attempt { Sharing.get(this).networkChanged(network, mobile) }
+    }
+
     /** Only another network than before is news. The capabilities change all day long. */
-    private inner class NetworkWatch(private var last: Network?, private var firstIsOld: Boolean) : ConnectivityManager.NetworkCallback() {
+    private open inner class NetworkWatch(private var last: Network?, private var firstIsOld: Boolean) : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val news = network != last && !firstIsOld
             last = network
@@ -64,13 +74,28 @@ class SyncService : Service() {
         }
     }
 
+    /** Again when something in it is different, or when sharing has been switched: Android has to know what the service runs for. */
+    fun show() {
+        fun foreground(type: Int) = Web.attempt { startForeground(1, notification(), type) }
+        val messages = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+        val both = messages or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        // If Android does not take the second one, the SMS must not suffer for it.
+        if (Web.attempt { Settings(this).sharing } != true || foreground(both) == null) foreground(messages)
+    }
+
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("web", "与网页保持连接", NotificationManager.IMPORTANCE_LOW))
-        return Notification.Builder(this, "web")
+        val sharing = Web.attempt { Sharing.get(this).notice }
+        val builder = Notification.Builder(this, "web")
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("正在与网页保持连接")
+            .setContentTitle(sharing ?: "正在与网页保持连接")
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .build()
+        if (sharing != null) {
+            val intent = Intent(this, StopSharingReceiver::class.java).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            val stop = PendingIntent.getBroadcast(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(Notification.Action.Builder(null, "停止", stop).build())
+        }
+        return builder.build()
     }
 }

@@ -18,8 +18,9 @@ const cleanLine = line => ({
   country: /^[a-z]{2}$/i.test(line?.country) ? line.country.toLowerCase() : '',
 });
 
-// `drop(id)` ends the connection of the call program on this phone, because its token has ended.
-export function createPhones(config, store, { share, tellPages }, sms, { askCode, counted, drop }) {
+// `drop(id)` ends the connection of the call program on this phone, because its token has ended. `sharing`: see sharing.js, null if the server does
+// not offer that.
+export function createPhones(config, store, { share, tellPages }, sms, { askCode, counted, drop, sharing }) {
   const { q, transaction } = store;
   const syncs = new Limiter({ max: config.limits.syncs, ms: 60_000, perKey: true }, { max: config.limits.allSyncs, ms: 60_000 }); // ends any loop between phone and server
   let bodies = 0; // of requests that are on their way: they are in memory
@@ -42,11 +43,13 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
     return q.devices.all().map(({ paired, canSend, problems, telegram, wish, ...device }) => ({
       ...device, paired: paired === 1, canSend: canSend === 1, problems: JSON.parse(problems), online: online(device.id),
       telegram: telegram === null ? null : (wish ?? telegram) === 1, telegramWaits: (wish ?? telegram) !== telegram,
+      share: sharing?.show(device.id) ?? null,
       lines: lines.filter(line => line.device === device.id).map(({ device: _, ...line }) => line),
     }));
   }
 
   function tell(paired) {
+    sharing?.tellRelay(); // first: whoever is not in its list any more has to go at once
     const devices = list();
     const shown = devices.map(({ seenAt, ...device }) => device); // the time alone is no news
     if (!paired && isDeepStrictEqual(shown, told)) return;
@@ -86,6 +89,7 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
     if (!changed) return;
     release(id, status);
     drop(id);
+    sharing?.forget(id);
     clearTimeout(recent.get(id));
     recent.delete(id);
     changed.forEach(sms.tell);
@@ -102,7 +106,7 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
 
   function wishOf(id) {
     const { telegram } = q.wish.get(id) ?? {};
-    return typeof telegram === 'number' ? { telegram: telegram === 1 } : {};
+    return { ...(typeof telegram === 'number' && { telegram: telegram === 1 }), ...sharing?.wish(id) };
   }
 
   // ---- the one request
@@ -120,6 +124,7 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
     const problems = Array.isArray(phone.problems) ? phone.problems.filter(word => typeof word === 'string' && /^[a-z_]{1,30}$/.test(word)).slice(0, 10) : [];
     const telegram = typeof phone.telegram === 'boolean' ? Number(phone.telegram) : null;
     q.info.run(text(phone.model), text(phone.version), Number(phone.canSend === true), JSON.stringify(problems), telegram, id);
+    sharing?.heard(id, phone.share);
     if (!Array.isArray(phone.lines)) return; // the app may not read them
     q.unplug.run(id);
     const { lines: max } = config.limits;
@@ -153,8 +158,9 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
     });
     answered(id);
     const wait = Math.min(MAX_WAIT, Number.isFinite(body.wait) ? body.wait : 0);
+    guard(() => sharing?.look(id)); // what the phone has said can be the end of something, and a number for it can be due
     const wish = wishOf(id);
-    if (events.length || send.length || wish.telegram !== undefined || !(wait > 0)) replyJson(res, { send, ...wish });
+    if (events.length || send.length || wish.telegram !== undefined || !(wait > 0) || sharing?.isUrgent(id)) replyJson(res, { send, ...wish });
     else hold(id, res, wait);
     // What is stored is stored: an error in here must not turn into a 500.
     guard(() => {
@@ -198,6 +204,9 @@ export function createPhones(config, store, { share, tellPages }, sms, { askCode
 
   return {
     list, online, pair, sync, wake,
+    tell: () => tell(),
+    // The same for what sharing.js has to say.
+    nudge: id => { if (held.has(id) && sharing.isUrgent(id)) release(id); },
     hasRoom: () => q.devices.all().length < config.limits.phones,
     // It is somebody else's from now on, and gets another token at this moment.
     leave: id => remove(id, 200, () => q.leave.run(id)),

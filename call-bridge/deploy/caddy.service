@@ -15,6 +15,8 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+# A phone always has a request under way, and without a limit Caddy waits for its end: that would be up to 90 s without a web page.
+TimeoutStopSec=10
 Restart=on-failure
 
 [Install]

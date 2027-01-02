@@ -90,8 +90,12 @@ class Web private constructor(private val context: Context) : Loop.Host {
     fun pair(address: String, code: String) {
         val token = ServerApi(address).pair(code, phoneId(), phone())
         loop.alone {
-            if (settings.pairing?.address != address) store.clear()
+            val before = settings.pairing
+            if (before?.address != address) store.clear()
             settings.pairing = Pairing(address, token)
+            // Another id at the same server is another user of it. Nobody has asked the owner whether they may use the mobile data.
+            val isSame = before?.address == address && before.token.substringBefore('.') == token.substringBefore('.')
+            if (!isSame) attempt { Sharing.get(context).forget() }
         }
         start()
         attempt { Calls.get(context).pairingChanged() }
@@ -109,11 +113,15 @@ class Web private constructor(private val context: Context) : Loop.Host {
         }
     }
 
-    /** Blocks until a request under way is over. Calls end too, and have to be switched on again for the next server. */
+    /** Blocks until a request under way is over. Calls and sharing end too, and have to be switched on again for the next server. */
     fun unpair() {
         settings.pairing = null
+        attempt { Sharing.get(context).switchOff() } // at once, the rest can take a while
         attempt { Calls.get(context).switchOff() }
-        loop.alone { store.clear() }
+        loop.alone {
+            attempt { Sharing.get(context).forget() } // not before: the loop may just have noted something
+            store.clear()
+        }
         WorkManager.getInstance(context).cancelUniqueWork(HOURLY)
     }
 
@@ -126,6 +134,7 @@ class Web private constructor(private val context: Context) : Loop.Host {
 
     fun serviceStarted(service: SyncService) {
         this.service = service
+        attempt { Sharing.get(context).serviceRuns(true) }
         if (wanted()) loop.start() else ended()
     }
 
@@ -133,6 +142,12 @@ class Web private constructor(private val context: Context) : Loop.Host {
         if (this.service !== service) return
         this.service = null
         loop.stop()
+        attempt { Sharing.get(context).serviceRuns(false) }
+    }
+
+    /** See [SyncService.show]. On the main thread too. */
+    fun showService() {
+        service?.show()
     }
 
     // ---- what the loop needs
@@ -162,16 +177,22 @@ class Web private constructor(private val context: Context) : Loop.Host {
         if (settings.pairing != pairing) return
         settings.rejected = true
         attempt { Calls.get(context).pairingChanged() } // it would go on trying, and keep the phone awake for that
+        attempt { Sharing.get(context).letGo() } // the same
     }
 
     override fun moved(to: Pairing) {
         settings.pairing = to
         settings.rejected = false // the token is the same, and at the old address it may have been refused
         attempt { Calls.get(context).pairingChanged() }
+        attempt { Sharing.get(context).letGo() } // it is connected to the old one. The next number comes from the new one
     }
 
     override fun switchTelegram(on: Boolean) {
         settings.enabled = on
+    }
+
+    override fun share(wish: ShareWish?) {
+        attempt { Sharing.get(context).take(wish) }
     }
 
     /** The first way that has worked marks an SMS as read; [MarkRead] knows if Telegram was faster. */

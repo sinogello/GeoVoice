@@ -178,6 +178,7 @@
     <div class="scroll">
       <ul>
         <li><button id="toPhones"><b>手机</b><i class="dot" role="img" aria-label="，有问题要处理" hidden></i><span></span></button></li>
+        <li hidden><button id="toSharing"><b>共享流量</b><span></span></button></li>
         <li><button id="toBark"><b>Bark 推送</b><i class="dot" role="img" aria-label="，有问题要处理" hidden></i><span></span></button></li>
         <li hidden><button id="toServer"><b>服务器地址</b><span></span></button></li>
         <li><button id="toLogins"><b>登录的设备</b><span></span></button></li>
@@ -210,6 +211,34 @@
       </div>
       <p id="noPhones" class="empty"></p>
       <ul id="phoneList"></ul>
+    </div>
+  </section>
+
+  <section id="sharing" aria-label="共享流量" hidden>
+    <header>
+      <button class="plain back" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+      <h1>共享流量</h1>
+      <button id="addClient" class="plain">添加设备</button>
+    </header>
+    <div class="scroll">
+      <p id="shareIs" class="dim">让你的电脑、平板用手机的流量上网，它们不用在手机旁边。网站看到的是手机的地址，不是 Wi-Fi 的。设备上要有代理软件，例如 Surge 或 Clash。</p>
+      <p id="shareNews" class="notice" role="status"></p>
+      <form id="clientForm" class="card" hidden>
+        <label>用哪台手机的流量<select id="clientPhone" class="pick"></select></label>
+        <label for="clientName">这台设备的名字</label>
+        <input id="clientName" type="text" autocomplete="off" maxlength="30" enterkeyhint="done" required>
+        <button id="clientSet" class="wide">添加</button>
+        <button id="noClient" type="button" class="plain">取消</button>
+      </form>
+      <div id="clientCard" class="card" hidden>
+        <dl id="proxy"></dl>
+        <div class="todo"><button id="copyLink" class="plain">复制链接</button><button id="copyProxy" class="plain">复制参数</button></div>
+        <p class="dim">认得 trojan:// 链接的代理软件可以直接导入链接，别的照参数填。不要放进自动测速的组，不然会一直叫醒手机。</p>
+        <p class="dim">谁拿到链接或密码，谁就能用这张卡上网，不要给别人。没有存好的话，移除这台设备，再添加一次。</p>
+        <button id="doneClient" class="plain">存好了，收起</button>
+      </div>
+      <p id="noShare" class="empty"></p>
+      <ul id="shareList"></ul>
     </div>
   </section>
 

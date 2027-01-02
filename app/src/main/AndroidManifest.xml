@@ -19,12 +19,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- For calls: a notification takes the digits for pairing, see CallSetup. All the rest works without it. -->
+    <!-- For calls: a notification takes the digits for pairing, see CallSetup. For sharing: the button 停止, and word of each new device.
+         All the rest works without it. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- For calls: to switch wireless debugging on when the phone has been restarted. Only the shell can grant it, see calls.sh. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- For sharing mobile data: to ask for the mobile network while Wi-Fi is on. Both are given without a question. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Without this, Telephony.Sms.getDefaultSmsPackage() returns null (package visibility). Every
          default SMS app must handle smsto:. The SMS_DELIVER query from the docs matches nothing on Android 17. -->
@@ -87,11 +91,21 @@
             </intent-filter>
         </receiver>
 
-        <!-- Runs only while the phone is paired with the owner's own server. -->
+        <!-- Runs only while the phone is paired with the owner's own server. specialUse: only if the owner has switched sharing on. -->
         <service
             android:name=".SyncService"
             android:exported="false"
-            android:foregroundServiceType="remoteMessaging" />
+            android:foregroundServiceType="remoteMessaging|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lets the owner's other devices go online through the mobile data of this phone, by way of the owner's own server" />
+        </service>
+
+        <!-- Shares mobile data. A process of its own, so that nothing that goes wrong in it can stop the SMS. SyncService binds it while somebody needs it. -->
+        <service
+            android:name=".share.ShareService"
+            android:exported="false"
+            android:process=":share" />
 
         <receiver
             android:name=".WakeReceiver"
@@ -108,6 +122,10 @@
 
         <receiver
             android:name=".CodeReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".StopSharingReceiver"
             android:exported="false" />
 
         <!-- The call program comes here for its orders. It is the shell user, which has this permission, and no app can get it. -->

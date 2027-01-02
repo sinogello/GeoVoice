@@ -1,5 +1,5 @@
-// Everything that is on disk: the users and their logins, the phones with the app, their lines (one per SIM), the SMS, the calls and the
-// settings. The only file with SQL in it.
+// Everything that is on disk: the users and their logins, the phones with the app, their lines (one per SIM), what goes online through them,
+// the SMS, the calls and the settings. The only file with SQL in it.
 import { statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -123,6 +123,40 @@ const STEPS = [`
   ALTER TABLE call ADD COLUMN user INTEGER NOT NULL DEFAULT 1;
   CREATE INDEX message_user ON message (user, thread, seq) WHERE deleted = 0;
   CREATE INDEX call_user ON call (user, at) WHERE deleted = 0;
+`, `
+  CREATE TABLE share_client ( -- what goes online through a phone
+    id        INTEGER PRIMARY KEY AUTOINCREMENT, -- never used again: a phone knows by it whether somebody is new
+    device_id TEXT NOT NULL REFERENCES device,
+    name      TEXT NOT NULL,
+    hash      TEXT NOT NULL,            -- SHA-256 of what it sends the relay, in hex. That is the SHA-224 of its secret, and would do in place of it
+    made_at   INTEGER NOT NULL,
+    used_at   INTEGER                   -- NULL: never
+  ) STRICT;
+
+  CREATE TABLE share_usage ( -- in bytes
+    device_id TEXT NOT NULL REFERENCES device,
+    client    INTEGER NOT NULL,         -- also one that has been removed: what it has used still counts
+    day       TEXT NOT NULL,            -- 2027-01-31, by the clock of this server
+    down      INTEGER NOT NULL,
+    up        INTEGER NOT NULL,
+    twice     INTEGER NOT NULL,         -- so many of these have gone over the SIM once more
+    PRIMARY KEY (device_id, day, client)
+  ) STRICT;
+
+  ALTER TABLE device ADD COLUMN share_on INTEGER;      -- whether it shares its mobile data, as the phone says. NULL: its app cannot
+  ALTER TABLE device ADD COLUMN share_paused INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE device ADD COLUMN share_day INTEGER NOT NULL DEFAULT 2000000000; -- the limits, in bytes
+  ALTER TABLE device ADD COLUMN share_month INTEGER NOT NULL DEFAULT 20000000000;
+  ALTER TABLE device ADD COLUMN share_open INTEGER NOT NULL DEFAULT 0; -- the last number that has woken it,
+  ALTER TABLE device ADD COLUMN share_key TEXT;        -- SHA-256 of the key that belongs to it, in hex,
+  ALTER TABLE device ADD COLUMN share_seq INTEGER NOT NULL DEFAULT 0; -- and the last report of the relay that is in share_usage
+
+  -- A phone that has been removed can come back, and the secrets of its clients must not. In here, because an older release removes phones as well.
+  CREATE TRIGGER share_end AFTER UPDATE OF secret ON device WHEN new.secret IS NULL BEGIN
+    DELETE FROM share_client WHERE device_id = new.id;
+    DELETE FROM share_usage WHERE device_id = new.id;
+    UPDATE device SET share_on = NULL, share_paused = 0, share_day = 2000000000, share_month = 20000000000, share_key = NULL WHERE id = new.id;
+  END;
 `];
 
 // Runs at every start, because the owner can have gone back to an older release for a while. That one knows of no users, so everything it
@@ -236,8 +270,9 @@ export function openStore(file) {
     pairCaller: sql(`INSERT INTO caller (id, user, secret, model, made_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET user = excluded.user, secret = excluded.secret, model = excluded.model, made_at = excluded.made_at`),
     forgetCaller: sql('UPDATE caller SET secret = NULL WHERE id = ? AND user = ? AND secret IS NOT NULL'),
+    pauseSharing: sql('UPDATE device SET share_paused = 1 WHERE user = ?'),
 
-    // Each for one user: first its phones do not get in any more, and in the end nothing of it is left.
+    // Each for one user: first its phones do not get in any more, with that all goes that belongs to sharing (see share_end), and in the end nothing of it is left.
     disarm: ['UPDATE device SET secret = NULL WHERE user = ?', 'DELETE FROM caller WHERE user = ?'].map(sql),
     // CAST: a number is bound as 2.0.
     remove: ['DELETE FROM message WHERE user = ?', 'DELETE FROM call WHERE user = ?', 'DELETE FROM line WHERE device_id IN (SELECT id FROM device WHERE user = ?)',
@@ -259,6 +294,10 @@ export function openStore(file) {
     const QUEUED = "state IN ('queued', 'accepted') AND state = 'queued'"; // the first half only says which index to use: message_open
     // Another line for the phone ?2, if it has less than ?1 of them. One that it has already does not need any room.
     const ROOM = '((SELECT count(*) FROM line WHERE device_id = ?2) < ?1 OR EXISTS (SELECT 1 FROM line WHERE device_id = ?2 AND sub = ?3))';
+    // By the clock of this server. A day that is still to come, because the clock was wrong, does not count yet. total() because sum() can fail.
+    const TODAY = "date('now', 'localtime')", MONTH = "date('now', 'localtime', 'start of month')";
+    const USED = (whose, since) => `(SELECT total(down + up + twice) FROM share_usage WHERE ${whose} AND day BETWEEN ${since} AND ${TODAY})`;
+    const PAIRED = `user = ${user} AND secret IS NOT NULL`;
     const q = {
       devices: sql(`SELECT id, secret IS NOT NULL AS paired, model, version, can_send AS canSend, problems, seen_at AS seenAt,
         telegram, telegram_wish AS wish FROM device WHERE user = ${user} ORDER BY rowid`),
@@ -325,6 +364,30 @@ export function openStore(file) {
       noticed: sql(`UPDATE call SET seen = 1 WHERE ${MINE} AND seq <= ? AND reason = 'missed' AND seen = 0`),
       clear: sql(`UPDATE call SET deleted = 1, number = '', model = '', own = '', label = '' WHERE ${MINE} AND seq <= ?`),
       forgetCalls: sql(`DELETE FROM call WHERE user = ${user} AND seq <= (SELECT seq FROM call WHERE user = ${user} ORDER BY seq DESC LIMIT 1 OFFSET ?)`), // all but so many
+
+      sharing: sql(`SELECT id, share_on AS "on", share_paused AS paused, share_day AS day, share_month AS month, share_open AS open, share_key AS hash, share_seq AS seq,
+        ${USED('device_id = device.id', TODAY)} AS usedDay, ${USED('device_id = device.id', MONTH)} AS usedMonth FROM device WHERE id = ? AND ${PAIRED}`),
+      shared: sql(`SELECT id FROM device WHERE ${PAIRED} AND share_on = 1 AND share_paused = 0 ORDER BY rowid`),
+      shares: sql('UPDATE device SET share_on = ? WHERE id = ?'),
+      setSharing: sql(`UPDATE device SET share_paused = coalesce(?, share_paused), share_day = coalesce(?, share_day), share_month = coalesce(?, share_month)
+        WHERE id = ? AND ${PAIRED}`),
+      number: sql('UPDATE device SET share_open = ?, share_key = ? WHERE id = ?'),
+      reported: sql('UPDATE device SET share_seq = ? WHERE id = ?'),
+      clients: sql(`SELECT id, name, made_at AS made, used_at AS used, ${USED('device_id = c.device_id AND client = c.id', TODAY)} AS usedDay,
+        ${USED('device_id = c.device_id AND client = c.id', MONTH)} AS usedMonth FROM share_client c WHERE device_id = ? ORDER BY id`),
+      hashes: sql('SELECT id, hash FROM share_client WHERE device_id = ? ORDER BY id'),
+      added: sql('SELECT id, name FROM share_client WHERE device_id = ? AND id > ? ORDER BY id'),
+      // The time, as with the numbers: somebody can have put an older copy of this file back, and the phone has heard of ids that were given after it.
+      addClient: sql(`INSERT INTO share_client (id, device_id, name, hash, made_at)
+        VALUES (max(?4, coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'share_client'), 0) + 1), ?1, ?2, ?3, ?4) RETURNING id`),
+      removeClient: sql(`DELETE FROM share_client WHERE id = ? AND device_id IN (SELECT id FROM device WHERE user = ${user}) RETURNING device_id AS device`),
+      // One that has been removed can still have something to report. Any other that is not one of this phone has nothing to say.
+      use: sql(`INSERT INTO share_usage (device_id, client, day, down, up, twice) SELECT ?1, ?2, ${TODAY}, ?3, ?4, ?5
+        WHERE EXISTS (SELECT 1 FROM share_client WHERE id = ?2 AND device_id = ?1) OR EXISTS (SELECT 1 FROM share_usage WHERE device_id = ?1 AND client = ?2)
+        ON CONFLICT DO UPDATE SET down = down + excluded.down, up = up + excluded.up, twice = twice + excluded.twice`),
+      usedNow: sql('UPDATE share_client SET used_at = ? WHERE id = ? AND device_id = ?'),
+      today: sql(`SELECT ${TODAY} AS day`),
+      forgetUsage: sql(`DELETE FROM share_usage WHERE day < date('now', 'localtime', '-400 days') AND device_id IN (SELECT id FROM device WHERE user = ${user})`),
 
       setting: sql(`SELECT value FROM setting WHERE name = ${NAME}`),
       set: sql(`INSERT INTO setting (name, value) VALUES (${NAME}, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`),

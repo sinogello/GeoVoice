@@ -155,6 +155,39 @@
             android:text="关闭"
             android:visibility="gone" />
 
+        <!-- Sharing mobile data. SharingSection says what of it is there. -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="共享流量" />
+
+        <TextView
+            android:id="@+id/shareStatus"
+            style="@style/Hint"
+            android:layout_marginTop="4dp"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/shareOn"
+            style="@style/ActionButton"
+            android:text="打开"
+            android:visibility="gone" />
+
+        <Switch
+            android:id="@+id/shareRoaming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:saveEnabled="false"
+            android:text="漫游时也共享（漫游的流量可能很贵。关着的话，SIM 卡一漫游就停）"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/shareOff"
+            style="@style/ActionButton"
+            android:text="关闭"
+            android:visibility="gone" />
+
         <!-- Telegram Bot -->
         <TextView
             style="@style/SectionTitle"
@@ -278,7 +311,7 @@
         <TextView
             style="@style/Hint"
             android:layout_marginTop="8dp"
-            android:text="· 收到短信时系统会自动唤醒本 App。连接网页后，它会一直在后台运行，这样网页上随时能用这台手机发短信。\n· 不要在设置里「强行停止」它，否则 Telegram 和网页都收不到短信，要手动打开一次才会恢复。\n· 手机重启后，要先解锁一次才会恢复工作。\n· 应用设置里关闭「管理闲置应用」（有的系统叫「暂停闲置应用的活动」，Android 12 上叫「撤消权限并释放空间」），否则 90 天没打开过本 App，系统会收回短信权限。\n· 小米 / HyperOS：开启自启动；在系统短信设置里关闭「验证码保护」，否则验证码短信收不到。\n· 权限开关是灰色的：应用信息页右上角 ⋮ →「允许受限制的设置」。\n· 国内网络：连 Telegram 需要手机上的 VPN / 代理 App 保持开启，网页不需要。\n· 开启打电话后：手机每次重启，都要连一次 Wi-Fi，电话功能才会启动。「USB 调试」要一直开着，想关的话，先在上面的「打电话」里点「关闭」。\n· 允许通知后，通知栏里会一直有一条本 App 的通知。不想看到的话，长按它关掉就行，不影响使用。" />
+            android:text="· 收到短信时系统会自动唤醒本 App。连接网页后，它会一直在后台运行，这样网页上随时能用这台手机发短信。\n· 不要在设置里「强行停止」它，否则 Telegram 和网页都收不到短信，要手动打开一次才会恢复。\n· 手机重启后，要先解锁一次才会恢复工作。\n· 应用设置里关闭「管理闲置应用」（有的系统叫「暂停闲置应用的活动」，Android 12 上叫「撤消权限并释放空间」），否则 90 天没打开过本 App，系统会收回短信权限。\n· 小米 / HyperOS：开启自启动；在系统短信设置里关闭「验证码保护」，否则验证码短信收不到。\n· 权限开关是灰色的：应用信息页右上角 ⋮ →「允许受限制的设置」。\n· 国内网络：连 Telegram 需要手机上的 VPN / 代理 App 保持开启，网页不需要。\n· 开启打电话后：手机每次重启，都要连一次 Wi-Fi，电话功能才会启动。「USB 调试」要一直开着，想关的话，先在上面的「打电话」里点「关闭」。\n· 打开共享流量后：「移动数据」要一直开着。有设备在用时，通知栏里的那条通知上有「停止」。\n· 允许通知后，通知栏里会一直有一条本 App 的通知。不想看到的话，长按它关掉就行，不影响使用，只是看不到共享流量的「停止」了。" />
 
         <Button
             android:id="@+id/openNotices"

@@ -9,8 +9,11 @@ import { incoming, openApp } from './app.js';
 import { Apple } from './apple.js';
 import { addUser, fakeEnv, getCookie, openPage, openPhone, runNode, startCall, startServer, stateDir, until } from './helpers.js';
 
-// Takes a database back to what it was before there were users.
-const WITHOUT_USERS = `UPDATE owner SET seen = (SELECT seen FROM user WHERE id = 1); DROP TABLE login; DROP TABLE caller; DROP TABLE user;
+// Takes a database back to what it was before mobile data could be shared,
+const WITHOUT_SHARING = `DROP TRIGGER share_end; DROP TABLE share_client; DROP TABLE share_usage;
+  ${['on', 'paused', 'day', 'month', 'open', 'key', 'seq'].map(name => `ALTER TABLE device DROP COLUMN share_${name}`).join('; ')}; PRAGMA user_version = 6`;
+// and before there were users.
+const WITHOUT_USERS = `${WITHOUT_SHARING}; UPDATE owner SET seen = (SELECT seen FROM user WHERE id = 1); DROP TABLE login; DROP TABLE caller; DROP TABLE user;
   DROP INDEX message_user; DROP INDEX call_user; ${['device', 'message', 'call'].map(table => `ALTER TABLE ${table} DROP COLUMN user`).join('; ')}; PRAGMA user_version = 5`;
 
 test('every commit is on the disk before it is confirmed', () => {
@@ -185,7 +188,7 @@ test('a database from before the list of calls', () => {
   store.db.exec(`${WITHOUT_USERS}; DROP TABLE call; ALTER TABLE device DROP COLUMN telegram; ALTER TABLE device DROP COLUMN telegram_wish; PRAGMA user_version = 3`);
   store.db.close();
   const { db, of } = openStore(file), after = of(1), { q } = after;
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 6);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 7);
   assert.deepEqual(q.page.all('10086', 99, 99).map(({ text }) => text), ['原样 1', '一\n二\n三', '您好'], 'received SMS from before tidy() are put right');
   assert.deepEqual(q.threads.all(99, 99).map(({ key }) => key), ['10010', '10086'], 'missed calls are no SMS any more');
   assert.deepEqual([...q.calls.iterate(99)].map(call => ({ ...call })), [
@@ -241,6 +244,26 @@ test('what a release that knows of no users has stored in between belongs to the
   store.db.close();
   const { of } = openStore(file);
   assert.deepEqual([1, id].map(user => of(user).q.page.all('10086', 99, 99).map(({ text }) => text)), [['a'], ['b']]);
+});
+
+test('a release that knows of no sharing pairs a phone and removes it, and the clients go as well', () => {
+  const { db, of } = openStore(':memory:'), { q } = of(1);
+  db.exec("INSERT INTO device (id, phone_id, secret, model, version, can_send, problems, seen_at) VALUES ('a', 'p', x'00', '', '', 0, '[]', 1)");
+  const fresh = { ...q.sharing.get('a') };
+  assert.deepEqual(fresh, { id: 'a', on: null, paused: 0, day: 2e9, month: 20e9, open: 0, hash: null, seq: 0, usedDay: 0, usedMonth: 0 });
+  q.shares.run(1, 'a');
+  q.setSharing.run(1, 10e6, 10e6, 'a');
+  q.number.run(7, 'hash', 'a');
+  const { id } = q.addClient.get('a', 'Mac', 'hash', 1);
+  q.use.run('a', id, 1, 2, 3);
+  q.reported.run(4, 'a');
+  db.exec("UPDATE device SET secret = NULL WHERE id = 'a'");
+  assert.equal(q.sharing.get('a'), undefined);
+  db.exec("UPDATE device SET secret = x'01' WHERE id = 'a'"); // the same phone once more
+  assert.deepEqual({ ...q.sharing.get('a') }, { ...fresh, open: 7, seq: 4 }, 'only these two go on counting');
+  assert.deepEqual(q.clients.all('a'), []);
+  assert.equal(q.addClient.get('a', 'Mac', 'hash', 1).id, id + 1, 'and the id of a client');
+  db.exec("UPDATE device SET secret = NULL WHERE id = 'a'; DELETE FROM device WHERE id = 'a'"); // as with its user: nothing points to it any more
 });
 
 test('without a usable database the server does not start', async t => {

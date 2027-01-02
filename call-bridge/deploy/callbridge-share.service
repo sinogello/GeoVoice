@@ -1,0 +1,37 @@
+[Unit]
+Description=GeoVoice relay: sharing mobile data
+# When the machine goes down it ends first, and the server can still store what it reports at its end.
+After=callbridge.service
+
+[Service]
+User=callbridge-share
+Group=callbridge-share
+WorkingDirectory=/opt/callbridge/server
+# An older release has no relay. With that it stays down instead of failing for ever: unlike a Condition in [Unit], this is looked at before every start.
+ExecCondition=/usr/bin/test -f share/relay.js
+ExecStart=/usr/bin/node share/relay.js
+# For http.sock and control.sock. Whoever is in the group can use them: Caddy and the server, see callbridge-share.conf.
+RuntimeDirectory=callbridge-share
+RuntimeDirectoryMode=0750
+UMask=0007
+# No network, only those two sockets, and nothing of what the server keeps. With a - because that is not there before the server has run for the first time.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/callbridge -/etc/callbridge
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+# Calls and SMS come first.
+CPUWeight=20
+MemoryMax=25%
+# A connection in use takes two, and each phone can have 200 of those.
+LimitNOFILE=16384
+# Not "always": before systemd 251 (Ubuntu 22.04) that starts it again even when ExecCondition has said no.
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

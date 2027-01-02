@@ -1,5 +1,6 @@
-// The settings: a list with the phones, the notifications on the iPhone, who can come in and the way out, and the one that was chosen in it.
+// The settings: a list with the phones, their mobile data, the notifications on the iPhone, who can come in and the way out, and the one that was chosen in it.
 import * as phones from './phones.js';
+import * as sharing from './sharing.js';
 import * as bark from './bark.js';
 import * as logins from './logins.js';
 import * as users from './users.js';
@@ -7,7 +8,7 @@ import * as views from './views.js';
 import { ask, setsServer } from './host.js';
 import { $, put, twice } from './dom.js';
 
-const PARTS = [['phones', phones, $('toPhones')], ['bark', bark, $('toBark')], ['logins', logins, $('toLogins')], ['users', users, $('toUsers')]];
+const PARTS = [['phones', phones, $('toPhones')], ['sharing', sharing, $('toSharing')], ['bark', bark, $('toBark')], ['logins', logins, $('toLogins')], ['users', users, $('toUsers')]];
 
 let host = {};      // send(message) -> boolean, inCall(), test(phone), logout() -> whether it has worked
 let item = null;    // which one is on screen: the name of a part, or '' (only the list). null: the settings are not

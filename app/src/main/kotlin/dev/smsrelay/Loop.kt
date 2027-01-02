@@ -35,6 +35,9 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
 
         /** The owner has done it on the page. Must be on disk when it returns, because the server is told that it is done. */
         fun switchTelegram(on: Boolean)
+
+        /** What the server says about sharing mobile data. Null: it does not offer that. Must not wait for anything. */
+        fun share(wish: ShareWish?)
         fun uploaded(events: List<Store.Event>)
         fun ended()
     }
@@ -229,7 +232,7 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
         }
     }
 
-    /** Tells the server everything it has not confirmed. What it wants in return comes again with the next request. */
+    /** Tells the server everything it has not confirmed. What it wants sent in return comes again with the next request. */
     private fun upload(me: Any, pairing: Pairing) {
         while (true) {
             val events = store.first(MAX_EVENTS, MAX_BYTES)
@@ -246,7 +249,7 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
 
     /** False if the server does not accept what is in it. */
     private fun post(me: Any, pairing: Pairing, events: List<Store.Event>): Boolean {
-        try {
+        val answer = try {
             ask(me, pairing, 0, events.map { it.body })
         } catch (e: ServerException) {
             if (e.code == 400 || e.code == 413) return false
@@ -257,7 +260,16 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
         connected = true
         lock.withLock { failures = 0 }
         host.uploaded(events)
+        share(answer) // the next request can be held for four minutes, and the app would not know for so long whether the server offers it
         return true
+    }
+
+    /** Whatever is wrong with that, the SMS go on. */
+    private fun share(answer: Answer) {
+        try {
+            host.share(answer.share)
+        } catch (_: Throwable) {
+        }
     }
 
     /** False if something has to wait for its turn. */
@@ -270,6 +282,7 @@ class Loop(private val store: Store, private val sender: Sender, private val hos
             host.switchTelegram(it)
             switched = it
         }
+        share(answer)
         for (item in answer.send) {
             stopIfOver()
             if (!sender.take(item)) return false

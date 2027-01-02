@@ -135,3 +135,79 @@ const PROBLEM = {
   calls_old: `${NO_CALLS}请把这台手机上的“通信中转”更新到 3.0 或更高版本，再开启里面的“打电话”。`,
 };
 export const problemText = word => (Object.hasOwn(PROBLEM, word) ? PROBLEM[word] : '“通信中转”报告了一个问题，请在这台手机上打开它看一下。');
+
+export const AWAY = '请看看它有没有开机、联网。如果它重启过，要先解锁一次。';
+
+// Why nobody can go online through a phone, or why one site could not be had: words of the server and of the phone. What it is, and what to do about it.
+const NO_SHARE = {
+  old: ['手机上的“通信中转”版本太低', '把它更新到 3.4 或更高版本，再打开里面的“共享流量”，就能用了。'],
+  off: ['手机上没有打开', '在这台手机的“通信中转”里打开“共享流量”，就能用了。网页只能暂停它，不能替手机打开。'],
+  paused: ['已暂停', '关掉“暂停共享”，就能接着用。'],
+  used_up: ['流量用到上限了', '调高上限，现在就能接着用。'],
+  offline: ['手机不在线', AWAY],
+  no_answer: ['手机没有及时回应', '请过一会儿再试。'],
+  no_mobile: ['手机没有移动网络', '请看看这台手机：移动数据要打开，SIM 卡要插好，飞行模式要关掉。'],
+  no_signal: ['手机拿不到移动网络', '可能没有信号，另一张卡正在打电话，或者手机管家不许“通信中转”用移动数据。有网络以后会自己恢复。'],
+  roaming: ['SIM 卡正在漫游', '漫游的流量可能很贵，所以没有用。要用的话，请在这台手机的“通信中转”里打开“漫游时也共享”。'],
+  vpn: ['手机上的 VPN 挡住了', '怎么办写在这台手机的“通信中转”里，在“共享流量”一栏。'],
+  blocked: ['移动网络连着，但是上不了网', '请看看这张卡有没有欠费、流量有没有用完。手机设置里如果打开了“屏蔽未使用 VPN 的所有连接”，请关掉。'],
+  no_server: ['手机连不上服务器', '请看看手机的网络。它会自己再试；一直这样的话，是服务器有问题，请告诉管理员。'],
+  no_relay: ['服务器上管共享流量的程序没有运行', '不是手机的问题，请告诉管理员。'],
+  crashed: ['“通信中转”里管共享的部分出错了', '请过两分钟再试，它会重新启动。一直这样的话，请重启手机。'],
+  refused: ['这个地址或者端口不能走手机'],
+  no_name: ['查不到这个网址'],
+  no_site: ['网站连不上'],
+  slow: ['网站太久没有回应'],
+  full: ['一台手机最多加 20 台设备', '请先移除不用的。'],
+  gone: ['这台手机已经从网页上移除了'],
+};
+const noShare = word => (Object.hasOwn(NO_SHARE, word) ? NO_SHARE[word] : ['手机没有说明原因', '请在这台手机上打开“通信中转”看一下。']);
+export function noShareText(word) {
+  const [what, todo = ''] = noShare(word);
+  return `${what}。${todo}`;
+}
+
+/**
+ * How it is with the mobile data of a phone: [a word for it, the colour of the dot, what stands beside that, what to do].
+ * The colours are those of `.status`: `off` is red, something is wrong, and `idle` is grey.
+ */
+export function shareState({ online, seenAt, share }) {
+  const { on, paused, state, why } = share, month = share.usedMonth >= share.month, today = share.usedDay >= share.day;
+  const word = on == null ? 'old' : !on ? 'off' : paused ? 'paused' : month || today ? 'used_up' : !online ? 'offline' : state;
+  const [what, todo] = noShare(word === 'failed' ? why : word);
+  if (['old', 'off', 'paused'].includes(word)) return [word, 'idle', what, todo];
+  if (word === 'used_up') return [word, 'wait', month ? '这个月的流量用到上限了，下个月 1 号接着用（按服务器的时间）' : '今天的流量用到上限了，过了零点接着用（按服务器的时间）', todo];
+  if (word === 'offline') return [word, 'off', seenAt ? `${what}，上次联系 ${moment(seenAt)}` : what, todo];
+  if (word === 'failed') return [word, 'off', `用不了：${what}`, todo];
+  if (word === 'starting') return [word, 'wait', '正在启动…', ''];
+  if (word === 'ready') return [word, 'on', '正在使用', ''];
+  return ['idle', 'on', '待命，有设备要用时自动开始', ''];   // also `unknown`: whether it is there shows when somebody waits
+}
+
+// In a word, for the list of settings. There can be several phones, so the one to know about comes first, with a number if it is not all of them.
+const TROUBLE = { failed: '用不了', offline: '手机不在线', used_up: '用到上限了' };
+const IN_A_WORD = { ...TROUBLE, starting: '正在启动', ready: '正在使用', idle: '待命', paused: '已暂停', off: '没有打开', old: '没有打开' };
+export function shareWord(phones) {
+  const words = phones.map(phone => shareState(phone)[0]), first = Object.keys(IN_A_WORD).find(word => words.includes(word));
+  const count = words.filter(word => word === first).length;
+  return first ? (TROUBLE[first] && count < words.length ? `${count} 台` : '') + IN_A_WORD[first] : '';
+}
+
+/** The last site that a device did not get to. It is worth a word only on the same day. */
+export const notOpened = ({ why, at }, name) => (day(at) === '今天' ? `${clock(at)} ${name ? `“${name}”` : ''}有一个网站没有打开：${noShare(why)[0]}。` : '');
+
+/** What a test has shown. */
+export function testedText({ why, address, wifi, via }) {
+  if (why) return `没有成功：${noShareText(why)}`;
+  if (via === 'mobile') return '走的是手机流量。手机现在没有可用的 Wi-Fi，数据传给服务器也要用流量，所以用量按两倍算。';
+  if (!address || !wifi) return '成功了，但是有一个地址现在不知道，没法对比。';   // the server hears of them one by one
+  return wifi === address ? '两个地址一样，看不出走的是哪一个：这个 Wi-Fi 可能是同一张卡开的热点。' : '走的是手机流量，不是 Wi-Fi：两个地址不一样。';
+}
+
+/** Rounded down, so that it never says 2 GB of 2 GB before they are used up. */
+export const sizeText = bytes => (bytes >= 1e9 ? `${Math.floor(bytes / 1e7) / 100} GB` : bytes >= 1e6 ? `${Math.floor(bytes / 1e6)} MB` : bytes ? '不到 1 MB' : '0 MB');
+/** A limit in GB, as it is typed, in bytes. NaN if the server would not take it. */
+export function limitOf(text) {
+  const bytes = Math.round(text.normalize('NFKC').replace(',', '.') * 1e9);   // some keyboards have only a comma
+  return bytes >= 1e7 && bytes <= 1e15 ? bytes : NaN;
+}

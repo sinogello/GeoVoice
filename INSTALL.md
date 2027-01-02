@@ -118,7 +118,7 @@ git clone https://github.com/sinogello/GeoVoice.git && cd GeoVoice/call-bridge
 mkdir -p private && cp settings.example private/settings
 ```
 
-打开 `private/settings`，把前两项里的例子换成自己的，引号、括号和 `:=` 都留着不动。第三项不用管。
+打开 `private/settings`，把前两项里的例子换成自己的，引号、括号和 `:=` 都留着不动。后两项不用管。
 
 ```text
 : "${CB_HOST:=root@203.0.113.10}"
@@ -187,10 +187,10 @@ bash deploy/ticket.sh
 4. 把 APK 也下载到电脑上，在解压出来的文件夹里运行下面的命令，文件的位置和名字换成你自己的。显示 `Success` 就装好了。
 
    ```bash
-   ./adb install ~/Downloads/GeoVoice-3.2.apk
+   ./adb install ~/Downloads/GeoVoice-3.4.apk
    ```
 
-   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.2.apk`。
+   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.4.apk`。
 
 5. 装好以后，把「USB 调试」关掉。以后开启打电话时，App 会自己打开它。
 
@@ -275,6 +275,46 @@ bash deploy/ticket.sh
 - 给家人朋友用：见[给别人用](call-bridge/README.md#给别人用)。每个人用自己的安卓手机和 SIM 卡。
 - 平时怎么用、有哪些要注意的：见[使用说明](call-bridge/README.md)。
 
+## 8 共享流量
+
+不用的话，跳过这一步，它默认是关着的。
+
+打开以后，你别的设备，例如 Mac，不管在哪里，都能借一台安卓手机的移动数据上网，网站看到的是手机的地址，不是 Wi-Fi 的。设备上要有代理软件，例如 Surge 或 Clash。手机**不需要 root**，也不用先开启打电话，不用打开「USB 调试」。
+
+打开之前先想好：
+
+- **数据都从服务器过。** 设备每下载 1 GB，服务器就收进 1 GB，再发出 1 GB。云服务商按流量收费的，发出去的那 1 GB 要另外付钱；按固定带宽买的不另外收，可是最快也只有买的那么快。
+- **云服务商可能不许。** 有的条款里写着不许做代理、不许转发流量，违反了可能会关停服务器，短信和电话也一起停。你那一家是怎么写的，要自己先看，[这里](docs/share-mobile-data.md#6-条款和规定)有查到的条文。服务器放在家里的，没有这个问题。
+- **会用掉 SIM 卡的流量。** 每台手机默认每天最多 2 GB、每月最多 20 GB，可以在网页上改。手机没有连着 Wi-Fi 时，数据进出都走这张卡，要算两份。
+- **用这台服务器的每个人都能用**，各用各的手机。[安全与隐私](README.md#安全与隐私)里「共享流量」那几条，你自己先看，也请他们看。
+
+### 打开
+
+1. **服务器**：以前就装好了的，先在电脑上运行 `git pull --autostash`，换成新的源代码，见[更新](#更新)。然后打开 `private/settings`，把 `SHARE:=off` 改成 `SHARE:=on`。以前写的文件里没有这一项，就在最后加一行 `: "${SHARE:=on}"`。再部署一次：
+
+   ```bash
+   bash deploy/deploy.sh
+   ```
+
+   Caddy 会跟着重启，网页和手机要断开十几秒，再自己连上。最后有 `ok`，也没有说「共享流量还用不了」，就好了。
+
+2. **安卓手机**：「通信中转」要 3.4 以上，旧的也要更新。在它的「共享流量」一栏里打开。手机问能不能发通知时，点允许，不然新加了设备时它没法告诉你。手机的移动数据要一直开着。
+3. **设备**：在网页的「设置」→「共享流量」里添加设备，把网页给的代理放进设备上的代理软件。认得 `trojan://` 链接的软件可以直接导入链接，别的照参数填。再在那里写规则，让要走手机的网站走这个代理，[这里](docs/share-mobile-data.md#设备上的规则)有要注意的。密码只显示这一次，链接里也有它，都不要发给别人。
+4. **试一下**：在网页上同一个地方测试，它会显示手机流量的地址和手机 Wi-Fi 的地址，两个不一样就对了。想在设备上也看一眼，就打开一个查 IP 的网站，看到的应该是手机流量的地址，也可能是一个更长的 IPv6 地址。只让几个网站走手机的，要先把这个查 IP 的网站也写进规则，不然看到的是设备自己网络的地址。
+
+平时怎么用、有哪些要注意的，见[使用说明](call-bridge/README.md#共享流量)。
+
+### 关掉
+
+- 只是暂时不用：在网页上暂停，或者在手机上关掉。
+- 这台服务器上都不用了：把 `SHARE` 改回 `off`，再运行一次 `bash deploy/deploy.sh`，为它装的程序和设置就都撤掉了。添加过的设备还记着，以后再打开，不用重新添加。
+
+关掉以后，设备的代理软件里也要停用为它写的规则，不然要走手机的那些网站一直打不开。
+
+### 服务器在家里的
+
+照[别的服务器](#别的服务器)里「家里的服务器」那一行做好，应该就能用，还没有实际试过。要从外面连得到它；端口不是 443 也行，给设备的代理会跟着 `PUBLIC_ORIGIN` 里的地址和端口走，但是申请证书仍然要从外面连得到 443，见那张表里「端口不是 443」那一行。80 和 3478 端口是打电话用的，共享流量用不到。设备下载时，数据要从家里的宽带再传出去，所以最快只有宽带的上行速度。
+
 ## 遇到问题
 
 | 看到的 | 怎么办 |
@@ -290,6 +330,8 @@ bash deploy/ticket.sh
 | 「这个浏览器打不了电话」 | 有的浏览器扩展会关掉网页通话（WebRTC）。在扩展里放行这个网站，或者换一个浏览器 |
 | 接通了，但有一边听不到 | 这个型号的声音可能接不通。先确认网页没有静音、浏览器允许了麦克风，再试一次 |
 | Mac 说 GeoVoice「已损坏，无法打开」 | 它和发布的不一样：下载不完整，解压时改动了文件，也可能被人改过。删掉，从[发布页](../../releases)重新下载，双击 zip 用 Mac 自带的功能解压。还是不行就[自己编译](call-bridge/README.md#自己编译-mac-app) |
+| 部署时说「共享流量还用不了」，或者网页上说「服务器上管共享流量的程序没有运行」 | 短信和电话不受影响。在服务器上运行 `journalctl -u callbridge-share -u callbridge -u caddy -n 30` 看原因。里面没有错误的话，运行一次 `systemctl restart caddy` 再试。用自己的反向代理的，它也要转发 `/share`，见[下面](#不用脚本自己部署)的第 4 个程序 |
+| 设备用共享流量打不开网站 | 在网页的「设置」→「共享流量」里，那台手机下面写着原因和办法 |
 | 手机不让安装，说开发者没有经过验证 | Google 从 2027 年起会在各地[要求 App 的开发者登记身份](https://developer.android.com/developer-verification)，这个 App 没有登记。[用电脑安装](#用电脑安装)不受影响；也可以照手机的提示打开高级选项，等一天再装 |
 
 都不行的话，到 [Issues](../../issues) 里说一声，写上手机型号、系统版本，和 App 里「打电话」一栏的整段文字。**发之前把电话号码、服务器地址和各种码遮住。**
@@ -309,14 +351,14 @@ bash deploy/ticket.sh
 | Node 不在 `/usr/bin/node` | 建一个链接：`ln -s 实际的位置/node /usr/bin/node`。实际的位置不要在 `/root` 或 `/home` 里，也不要用 nvm，服务读不到那里 |
 | 用域名 | 先把域名解析到服务器；在内地要先备案。`install.sh` 里的 `PUBLIC_ORIGIN=https://$PUBLIC_IP` 改成 `PUBLIC_ORIGIN=https://example.com`；`deploy/Caddyfile` 里两处 `@PUBLIC_IP@` 改成域名；`private/settings` 的 `CB_PUBLIC_IP` 也写域名。不要直接改服务器上的 `/etc/callbridge/callbridge.env`，下次部署会被覆盖 |
 | 端口不是 443 | `PUBLIC_ORIGIN` 和 `Caddyfile` 里的网址都加上端口，例如 `https://example.com:8443`；`CB_PUBLIC_IP` 也带上端口，写成 `example.com:8443`。再放行这个端口。但是申请证书仍然要从外面连得到 443 |
-| 443 已经有别的网站 | 不装这里的 Caddy。先在 `install.sh` 里删掉 `$NEW validate` 开头和 `install -m 644 Caddyfile.filled` 开头的两行，再把 `install -m 644 caddy.service callbridge.service` 里的 `caddy.service` 去掉。**不删的话，部署会停在那里，或者盖掉你原来的 Caddy 配置。** 然后在原来的反向代理里加一个网站，转发到 `127.0.0.1:8080`，要求见[下面](#不用脚本自己部署)。`PUBLIC_ORIGIN` 和 `CB_PUBLIC_IP` 照上面两行改成它的网址。最后只启动 coturn：`systemctl enable --now coturn` |
+| 443 已经有别的网站 | 不装这里的 Caddy。先在 `install.sh` 里删掉 `$NEW validate` 开头和 `install -m 644 Caddyfile.filled` 开头的两行，再把 `install -m 644 caddy.service callbridge.service` 里的 `caddy.service` 去掉。**不删的话，部署会停在那里，或者盖掉你原来的 Caddy 配置。** 然后在原来的反向代理里加一个网站，转发到 `127.0.0.1:8080`，要求见[下面](#不用脚本自己部署)。`PUBLIC_ORIGIN` 和 `CB_PUBLIC_IP` 照上面两行改成它的网址。最后只启动 coturn：`systemctl enable --now coturn`。用[共享流量](#8-共享流量)的，反向代理还要转发 `/share`，见下面的第 4 个程序 |
 | 80 已经有别的网站 | 把 `server/turn.js` 里的 `:80` 和 `deploy/turnserver.conf` 的 `listening-port` 改成同一个别的端口，并放行它 |
 | 8080 已经有别的程序 | 把 `install.sh` 里的 `PORT=8080` 和 `deploy/Caddyfile` 里的 `127.0.0.1:8080` 改成同一个别的端口，例如 8090 |
 | 家里的服务器 | 要有真正的公网 IPv4，最好是固定的。会变的，要用域名（动态解析），并把 `install.sh` 里的 `TURN_HOST=$PUBLIC_IP` 也改成域名，不然 IP 一变就打不通电话。`PRIVATE_IP` 写它在局域网里的地址，路由器把外网的 TCP 80、TCP 443 和 UDP 3478 转发给它。很多宽带不开放 80 和 443。手机也在家里的话，路由器还要支持从里面访问自己的公网 IP（NAT 回环），不然连不上 |
 
 ### 不用脚本，自己部署
 
-想用 Docker、别的系统，或者让 AI 助手帮你部署，需要知道的都在这里。一共三个程序：
+想用 Docker、别的系统，或者让 AI 助手帮你部署，需要知道的都在这里。一共三个程序，用[共享流量](#8-共享流量)的还有第四个：
 
 **1. Node 程序**（`call-bridge/server`）
 
@@ -332,6 +374,7 @@ bash deploy/ticket.sh
   | `PHONE_TOKEN_HASH` | 必填，但新装的手机用不到它。用 `openssl rand -hex 32 \| tr -d '\n' \| node hash.js` 生成。里面有 `$`，写进 shell 或 compose 文件时要加引号或转义 |
   | `PORT`、`HOST` | 可选，默认 `8080` 和 `127.0.0.1`。反向代理在别的机器或 Docker 网络里时，`HOST` 要写 `0.0.0.0`，不然它连不上；这时不要对公网放行这个端口 |
   | `BARK_KEY` | 可选。Bark 的 `.p8` 文件去掉首尾两行、连成一行。没有它就没有 iPhone 的通知 |
+  | `SHARE_SOCKET` | 可选。第 4 个程序的 `control.sock` 在哪里，写完整的路径。没有它，网页上就没有「共享流量」 |
 
 - 第一个登录码：用**同一个用户**、同样的 `STATE_DIRECTORY` 运行 `node ticket.js`。用 root 运行的话，数据库会变成 root 的，服务器就打不开了。
 - 备份或搬家时先停掉它，再拷整个 `STATE_DIRECTORY` 文件夹，不要只拷 `sms.db`。
@@ -348,6 +391,13 @@ bash deploy/ticket.sh
 - 49160 到 49660 端口不用放行。通话的两边都在这台服务器上中转，外面不会连它们。
 - `denied-peer-ip` 和 `allowed-peer-ip` 要留着，不然别人可以拿它当跳板。
 
+**4. 中转程序**（也在 `call-bridge/server`），只有用共享流量才要
+
+- 用 `node share/relay.js` 启动，工作目录和第 1 个程序一样。它不需要网络，也不该读得到短信，所以最好用另一个用户运行，再像 `deploy/callbridge-share.service` 里那样限制它。
+- 环境变量 `RUNTIME_DIRECTORY` 写一个文件夹的路径，要先建好，属于运行它的用户。它会在里面建两个 Unix socket：`control.sock` 给第 1 个程序；`http.sock` 给反向代理，`/share` 和 `/share/` 开头的请求都转发到这里，其他的照旧。
+- 第 1 个程序和反向代理都要有权限写自己的那一个，不然连不上。用脚本部署、只有反向代理是自己的，就把反向代理的用户加进 `callbridge-share` 组再重启它，例如 `usermod -aG callbridge-share nginx && systemctl restart nginx`。
+- 对反向代理的要求和第 2 个程序那里一样：支持 WebSocket，访客的 IP 加在 `X-Forwarded-For` 的最后，读超时大于 5 分钟。手机的连接用的不是 `websocket`，是 `Upgrade: geovoice-share`，也要原样传过去。
+
 ## 核对 APK
 
 发布的 APK 都用同一个密钥签名。它的证书的 SHA-256 是：
@@ -359,7 +409,7 @@ bash deploy/ticket.sh
 装着 Android SDK 的话，可以这样核对下载来的文件。`apksigner` 在 SDK 的 `build-tools` 文件夹里，版本号换成你装的：
 
 ```bash
-~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.2.apk
+~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.4.apk
 ```
 
 看「certificate SHA-256 digest」那一行。它用的是小写字母，也没有冒号，其余和上面一样就对了。不一样的不要装。
@@ -395,13 +445,15 @@ Mac App 没有这样的签名可以核对，不放心的话就[自己编译](cal
 cd /opt/callbridge && ls releases
 ```
 
-名字是部署的日期和时间，最后一个是现在这一版。把它前面那个的名字填进下面这条，再运行：
+名字是部署的日期和时间，最后一个是现在这一版。只改了设置又部署一次的，例如打开或关掉共享流量，也会多出一个，里面还是同一版。所以要按日期找到这次更新之前的那一个，把它的名字填进下面这条，再运行：
 
 ```bash
 ln -sfn releases/20261231-153000 server && systemctl restart callbridge
 ```
 
+打开了[共享流量](#8-共享流量)的，把最后的 `callbridge` 换成 `callbridge-share callbridge`，两个一起重启。退回到还没有共享流量的版本，它就停着，短信和电话照常。
+
 ## 不用了
 
 - **安卓手机**：先在「打电话」里点「关闭」，等一分钟，App 改过的系统设置就恢复了，再卸载。你自己打开的「USB 调试」和「开发者选项」，要自己关掉。
-- **服务器**：先确认连过它的每一台手机都在「通信中转」里点了「断开」，或者卸载了，别人的、在网页上移除过的都算。不然它们会继续把新短信发到这个 IP，而 IP 退掉以后会分给别人。Mac App 也要删掉，或者在菜单「GeoVoice」→「服务器地址…」里换成别的：它会打开那个地址上的网页，麦克风已经允许了，不会再问。用域名的，把域名的解析也删掉。再运行 `systemctl disable --now callbridge caddy coturn`。短信和通话记录都在 `/var/lib/callbridge` 里，不要了就删掉它。服务器的磁盘快照里可能还有。
+- **服务器**：先确认连过它的每一台手机都在「通信中转」里点了「断开」，或者卸载了，别人的、在网页上移除过的都算。不然它们会继续把新短信发到这个 IP，而 IP 退掉以后会分给别人。Mac App 也要删掉，或者在菜单「GeoVoice」→「服务器地址…」里换成别的：它会打开那个地址上的网页，麦克风已经允许了，不会再问。用共享流量的设备，要从代理软件里删掉这个代理和为它写的规则，它们也会一直去连那个地址。用域名的，把域名的解析也删掉。再运行 `systemctl disable --now callbridge caddy coturn`，开着共享流量的，后面再加上 `callbridge-share`。短信和通话记录都在 `/var/lib/callbridge` 里，不要了就删掉它。服务器的磁盘快照里可能还有。

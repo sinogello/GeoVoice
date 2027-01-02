@@ -48,8 +48,8 @@ html, body { background: var(--frame); }
 #messages { padding: 14px 18px !important; }
 #messages li { max-width: min(80%, 560px); }
 #composer { padding: 8px 14px 4px; }
-:is(#phones, #bark, #logins, #users) .scroll > * { max-width: 620px; }
-#settings :is(#phoneList, #loginList, #userList) { max-width: 652px; }   /* the cards have their margins inside */
+:is(#phones, #sharing, #bark, #logins, #users) .scroll > * { max-width: 620px; }
+#settings :is(#phoneList, #shareList, #loginList, #userList) { max-width: 652px; }   /* the cards have their margins inside */
 #items ul { margin: 0; padding: 0; border-radius: 0; background: none; }
 #items li { border-bottom: 1px solid var(--line); }
 #items li + li { border-top: 0; }

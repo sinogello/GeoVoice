@@ -184,6 +184,97 @@ class LoopTest {
         server.quiet()
     }
 
+    @Test fun `what the server says about sharing is handed on, also that it says nothing`() {
+        held().send(share = ShareWish(5, "key"))
+        server.next().send(share = ShareWish())
+        server.next().send()
+        server.next()
+        assertEquals(listOf(null, ShareWish(5, "key"), ShareWish(), null), host.wishes)
+    }
+
+    @Test fun `it is handed on from the answer to an upload too, the next one can take four minutes`() {
+        receive("a")
+        loop.start()
+        server.next().send(share = ShareWish())
+        assertEquals(240, server.next().wait)
+        assertEquals(listOf<ShareWish?>(ShareWish()), host.wishes)
+        receive("b")
+        loop.wake()
+        server.next().send(share = ShareWish(5, "key"))
+        server.next()
+        assertEquals(listOf<ShareWish?>(ShareWish(), ShareWish(5, "key")), host.wishes)
+    }
+
+    @Test fun `a new number, and then each other state, is told at once and once`() {
+        host.onWish = {
+            if (it != null) {
+                host.share = "starting"
+                loop.wake()
+            }
+        }
+        held().run { assertEquals("idle", share); send(share = ShareWish(5, "key")) }
+        server.next().run { assertEquals("starting", share); assertEquals(240, wait) }
+        server.quiet()
+        host.share = "ready"
+        loop.wake()
+        server.next().run { assertEquals("ready", share); assertEquals(240, wait) }
+        server.quiet()
+    }
+
+    @Test fun `a state that changes during a request is told with the next one`() {
+        receive("a")
+        loop.start()
+        val upload = server.next()
+        host.share = "failed"
+        loop.wake()
+        server.quiet()
+        upload.send()
+        server.next().run { assertEquals("failed", share); send() }
+        assertEquals(240, server.next().wait)
+    }
+
+    @Test fun `sharing does not wait for an SMS that has to wait`() {
+        held().send(item("a"), item("b"), share = ShareWish(5, "key"))
+        server.next().run { assertEquals(listOf("accepted null"), states); send(item("b"), share = ShareWish(5, "key")) }
+        eventually(listOf(null, ShareWish(5, "key"), ShareWish(5, "key"))) { host.wishes.toList() } // it does no harm twice
+        host.sleepsFor(30_000)
+        host.share = "ready"
+        loop.wake()
+        server.next().run { assertEquals("ready", share); send(item("b"), share = ShareWish()) }
+        host.sleepsFor(30_000)
+        server.quiet()
+        assertEquals(1, radio.calls.size)
+    }
+
+    @Test fun `nothing that goes wrong with sharing stops the SMS`() {
+        host.onWish = { throw IllegalStateException() }
+        held().send(item("a"), share = ShareWish(5, "key"))
+        server.next().run { assertEquals(listOf("accepted null"), states); send() }
+        assertEquals(240, server.next().wait)
+        assertTrue(loop.connected)
+        assertEquals(1, radio.calls.size)
+    }
+
+    @Test fun `a late answer, or one for a pairing the app no longer has, says nothing about sharing`() {
+        val late = held()
+        host.wishes.clear()
+        host.time += 301_000
+        late.send(share = ShareWish(5, "key"))
+        val old = server.next()
+        host.paired = Pairing(server.address, "other.secret")
+        old.send(share = ShareWish(6, "key"))
+        server.next()
+        assertEquals(emptyList<ShareWish?>(), host.wishes)
+    }
+
+    @Test fun `numbers without end do not empty the battery`() {
+        host.onWish = { loop.wake() }
+        loop.start()
+        repeat(21) { server.next().send(share = ShareWish(it + 1L, "key")) }
+        host.sleepsFor(60_000)
+        server.quiet()
+    }
+
     @Test fun `the second SMS waits for the result of the first, without a race of requests`() {
         held().send(item("a"), item("b"))
         server.next().run { assertEquals(listOf("accepted null"), states); send(item("b")) }

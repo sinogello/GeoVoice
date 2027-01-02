@@ -31,6 +31,12 @@ const TIMERS = {
   barkTry: 5_000, // how long Apple may take for one notification,
   barkAgain: 1_000, // the pause before the next try, twice as long after the second one,
   barkRing: 30_000, // and how long the iPhone rings for one of them
+  shareGap: 10_000, // between two numbers that wake the same phone
+  shareTest: 25_000, // how long a page waits for what comes of its test
+  shareStart: 60_000, // so long after the start a phone that has not been here yet does not count as away
+  shareRetry: 500, // the pause before the next try to reach the relay, up to ten times as long after the later ones
+  shareAway: 10_000, // so long the relay has to be gone before the pages say so: a restart takes a moment
+  shareNews: 1_000, // what the relay says gets to the pages once in this time: a client can fail a hundred times in it
 };
 
 // How often, and how much. The tests set them through LIMITS, in the same way.
@@ -49,6 +55,7 @@ const LIMITS = {
   logins: 50,
   phones: 50, // also those that have been removed, because old messages point to them
   lines: 200, // of one phone, also those of SIMs that it has no more
+  shareClients: 20, // of one phone: the devices that go online through it
   calls: 5000, // the older ones are deleted
   stored: 500e6, // bytes of SMS, also of those that have been deleted: a file of that size does not get smaller
 };
@@ -91,6 +98,7 @@ export function loadConfig(env) {
     turnHost: env.TURN_HOST,
     barkKey,
     barkHost: env.BARK_HOST || 'https://api.push.apple.com',
+    shareSocket: env.SHARE_SOCKET || null, // where the relay listens; without it nobody can share mobile data
     publicDir: env.PUBLIC_DIR || fileURLToPath(new URL('public', import.meta.url)),
     timers,
     limits,

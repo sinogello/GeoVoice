@@ -101,10 +101,13 @@ class FakeServer {
         val texts get() = events.map { it.optString("text") }
         val states get() = events.map { "${it.optString("state")} ${it.opt("error")}" }
         val telegram: Any get() = body.getJSONObject("phone").get("telegram")
+        val share: String get() = body.getJSONObject("phone").getString("share")
 
-        /** [telegram]: what the owner has switched on the page. */
-        fun send(vararg items: JSONObject, telegram: Boolean? = null) =
-            raw(JSONObject().put("send", JSONArray(items.toList())).putOpt("telegram", telegram).toString())
+        /** [telegram]: what the owner has switched on the page. [share]: what the phone is to do about sharing. */
+        fun send(vararg items: JSONObject, telegram: Boolean? = null, share: ShareWish? = null) = raw(
+            JSONObject().put("send", JSONArray(items.toList())).putOpt("telegram", telegram)
+                .putOpt("share", share?.let { JSONObject().put("open", it.open).put("key", it.key) }).toString(),
+        )
         fun raw(text: String, code: Int = 200) = answer.complete(MockResponse().setResponseCode(code).setBody(text))
         fun code(code: Int) = raw("", code)
         fun hangUp() = answer.complete(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
@@ -165,10 +168,17 @@ class FakeHost(address: String) : Loop.Host {
     /** What happens right after the page has moved it. */
     @Volatile var onSwitch: () -> Unit = {}
 
+    /** What the phone says about sharing. Here it is only a word. */
+    @Volatile var share = "idle"
+
+    /** What the server has said about that, and what happens right after it. */
+    val wishes = CopyOnWriteArrayList<ShareWish?>()
+    @Volatile var onWish: (ShareWish?) -> Unit = {}
+
     override fun now() = time
     override fun pairing() = paired
     override fun wanted() = paired != null && paired !in rejected
-    override fun phone(): JSONObject = JSONObject().put("model", "Test").put("telegram", telegram ?: JSONObject.NULL)
+    override fun phone(): JSONObject = JSONObject().put("model", "Test").put("telegram", telegram ?: JSONObject.NULL).put("share", share)
     override fun alarm(ms: Long) { alarms += ms }
     override fun stayAwake(on: Boolean) { awake = on }
     override fun rejected(pairing: Pairing) { rejected += pairing }
@@ -176,6 +186,10 @@ class FakeHost(address: String) : Loop.Host {
     override fun switchTelegram(on: Boolean) {
         telegram = on
         onSwitch()
+    }
+    override fun share(wish: ShareWish?) {
+        wishes += wish
+        onWish(wish)
     }
     override fun uploaded(events: List<Store.Event>) { uploaded += events }
     override fun ended() { ended += true }

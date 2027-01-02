@@ -66,6 +66,25 @@ class ServerApiTest {
         }
     }
 
+    @Test fun `what the server says about sharing`() {
+        val nobody = Client(0, "") // nobody has this id, so this is never shown
+        val wishes = listOf(
+            """, "share":{}""" to ShareWish(),
+            """, "share":{"open":1800000000123,"key":"k-_1","added":[{"id":7,"name":"MacBook"},{"id":9,"name":"iPad"}]}""" to
+                ShareWish(1_800_000_000_123, "k-_1", listOf(Client(7, "MacBook"), Client(9, "iPad"))),
+            "" to null,
+            """, "share":null""" to null,
+            """, "share":true""" to null,
+            """, "share":[]""" to null,
+            """, "share":{"open":null,"key":null,"added":null}""" to ShareWish(),
+            """, "share":{"open":"5","key":5,"added":{}}""" to ShareWish(),
+            """, "share":{"open":5,"added":[7,null,"x",{},{"id":"8"},{"id":9,"name":null}]}""" to ShareWish(5, "", listOf(nobody, nobody, Client(9, ""))),
+        )
+        for ((said, wish) in wishes) with(MockResponse().setBody("""{"send":[]$said}""")) { _, address ->
+            assertEquals(said, wish, ServerApi(address, "id.secret").sync(0, JSONObject(), emptyList()) {}.share)
+        }
+    }
+
     @Test fun `follows nobody elsewhere with the token`() = with(
         MockResponse().setResponseCode(307).setHeader("Location", "/elsewhere"), MockResponse().setBody("""{"send":[]}"""),
     ) { server, address ->

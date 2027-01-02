@@ -1,4 +1,4 @@
-# GeoVoice: contract between the parts (v8)
+# GeoVoice: contract between the parts (v9)
 
 Purpose: the owner calls, takes calls and texts on a web page (iPhone Safari). The app Bark on the iPhone says when somebody calls or an SMS comes in.
 Other people can use the same server, each with their own phones, see [Users](#users). Where this text says "the owner" or "all pages", it means one user and the pages of that user.
@@ -7,10 +7,12 @@ Other people can use the same server, each with their own phones, see [Users](#u
   and taken on the page, see [Incoming calls](#incoming-calls).
 - **SMS** that arrive on any of the owner's phones are kept on the server and shown on the page, and the page can send SMS through any of them. See [SMS](#sms).
 - **Bark**, a free app from the App Store, rings and shows who calls or what an SMS says; a tap opens the page. See [Bark](#bark).
+- **Sharing**: other devices of the owner go online through a phone and its mobile data. Off unless whoever runs the server and the owner of the phone have both switched it on. See [Sharing mobile data](#sharing-mobile-data).
 
 The first version that was published is v8, with 3.1 of the app and 1.2 of the Mac app. What this text says about earlier ones (the access code, old cookies, `older`, call programs before 3.0) is there only for the devices that came from them. A new server never meets any.
+Sharing is what v9 adds, with 3.3 of the app, which was never published, and with 3.4 for UDP too. Nothing else has changed, so each part goes on with the others as they were in v8.
 
-On each phone there is one app, 通信中转, for both. The owner pairs it once with the server. It has the part for calls in it, a program that runs beside the app as another user of the phone, see [The call program](#the-call-program).
+On each phone there is one app, 通信中转, for all of this. The owner pairs it once with the server. It has the part for calls in it, a program that runs beside the app as another user of the phone, see [The call program](#the-call-program).
 
 ```
 client (browser) <== WebRTC audio (P2P, or via TURN) ==> call program, on each phone <==> SIM call
@@ -23,10 +25,11 @@ Bark <________ notifications by Apple __/ \_______ JSON over HTTPS _____ app 通
 | Dir | Part | Tech |
 |---|---|---|
 | `call-bridge/server/` | signalling server, serves the web page | Node 24, one dependency: `ws` |
+| `call-bridge/server/share/` | the relay for [sharing](#sharing-mobile-data), a program of its own | Node 24, `ws` |
 | `call-bridge/server/public/` | web client | plain HTML/CSS/JS modules, no build step, no third-party code |
 | `call-bridge/mac/` | Mac app, a window around the web client | Swift, AppKit and WebKit, no third-party code |
 | `call-bridge/phone/` | call program, a library inside the app | Kotlin, Gradle module `:callbridge`, `io.github.webrtc-sdk:android:150.7871.10`, `com.squareup.okhttp3:okhttp:4.12.0` |
-| `app/` | 通信中转: SMS, and what starts the call program | Kotlin, Gradle module `:app`, `androidx.work:work-runtime:2.11.2` |
+| `app/` | 通信中转: SMS, sharing, and what starts the call program | Kotlin, Gradle module `:app`, `androidx.work:work-runtime:2.11.2` |
 
 ## Deployment facts
 
@@ -34,6 +37,7 @@ Bark <________ notifications by Apple __/ \_______ JSON over HTTPS _____ app 通
 - Caddy terminates TLS on 443 and reverse-proxies to Node on `127.0.0.1:8080`. It sets `X-Forwarded-For`; Node trusts that header only from loopback.
 - Caddy probes an idle connection only after 5 min (`keepalive_idle`; its default is 15 s). A phone that waits for something to send would be woken by each probe, day and night.
 - coturn listens on TCP 80 and UDP 3478. The cloud firewall or the network of a device may block UDP, so TURN over TCP 80 must work on its own.
+- With `SHARE=on` in `private/settings` there is the [relay](#sharing-mobile-data) as well: the service `callbridge-share`, with a user and a group of that name. Its sockets are in `/run/callbridge-share/`. A drop-in puts Caddy and the main program into that group. Caddy hands it `/share` and everything below.
 - The SMS and the list of calls are in an SQLite file, `/var/lib/callbridge/sms.db`, which only the server's own user can read. What belongs to Bark is in there too. Going back to an older release keeps the file: a migration only ever adds
   something, and a release that finds a newer file than it knows goes on with it. Who may log in is in the file too, so without it the server does not start.
 
@@ -41,7 +45,8 @@ Bark <________ notifications by Apple __/ \_______ JSON over HTTPS _____ app 通
 
 `PORT` (8080), `HOST` (127.0.0.1), `PUBLIC_ORIGIN`, `PHONE_TOKEN_HASH` (format `scrypt$<saltB64>$<hashB64>`,
 Node `crypto.scryptSync(secret, salt, 32)` defaults; `deploy.sh` makes it, and only [call programs before 3.0](#a-call-program-before-30) use it), `TURN_SECRET`, `TURN_HOST`, `STATE_DIRECTORY` (systemd sets it), `SESSION_SECRET` and `ACCESS_CODE_HASH` (only for [old cookies](#logging-in), may be missing),
-`BARK_KEY` (the key of the author of [Bark](#bark), in base64 as in its `.p8` file, without line breaks; if it is missing the page does not offer Bark), `BARK_HOST` (only the tests set it).
+`BARK_KEY` (the key of the author of [Bark](#bark), in base64 as in its `.p8` file, without line breaks; if it is missing the page does not offer Bark), `BARK_HOST` (only the tests set it),
+`SHARE_SOCKET` (where the [relay](#main-program-and-relay) listens for this program; if it is missing nobody can share mobile data, and no message says anything about it).
 The server refuses to start if one without a default is missing. `node hash.js` reads the phone token from stdin and prints the hash. `node ticket.js` prints a new ticket for the admin, see [Logging in](#logging-in).
 
 ## HTTP
@@ -55,6 +60,7 @@ The server refuses to start if one without a default is missing. `node hash.js` 
 | `GET /healthz` | 200 `ok`, nothing else. With an `Origin` that is not the server's own: 421 |
 | `POST /device/pair`, `POST /device/sync` | for the app on the phones, see [SMS](#between-app-and-server) |
 | `POST /caller/pair` | only for [call programs before 3.0](#a-call-program-before-30) |
+| `/share`, `/share/phone`, `/share/whoami` | not for this program: Caddy hands them to the [relay](#sharing-mobile-data) |
 
 Wrong tickets are counted: 5 per IP in 10 minutes and 1000 overall in an hour. After that the next wrong one gets 429 and is not logged. A right one always gets in, so strangers cannot keep anybody out. The count does not protect the tickets, they are long and random
 enough. With IPv6 all addresses with the same first 48 bits count as one, here and wherever else something is counted per IP.
@@ -89,12 +95,12 @@ Client to server:
 
 Server to client:
 
-- `hello` `{phones, call, build, devices, unread, seen, bark, calls, missed, user, login, logins, older, users, callers}`: sent on connect. `phones` = `[{id, model, version, sims:[{id, slot, label, number, country}], busy, can, own}]`: the phones whose call program is connected and has said hello, always in the same
+- `hello` `{phones, call, build, devices, unread, seen, bark, calls, missed, user, login, logins, older, users, callers, share}`: sent on connect. `phones` = `[{id, model, version, sims:[{id, slot, label, number, country}], busy, can, own}]`: the phones whose call program is connected and has said hello, always in the same
   order (by `model`, then `id`). `id` is that of the phone in `devices`, except for [those before 3.0](#a-call-program-before-30). `model` is the name the owner has given the phone. `sims` are the SIMs that can make calls, their `id` is Android's subscription id and only means something together with the phone, `number` is empty if
   the phone does not know it, `country` is that of the SIM (`cn`, `hk`, ...; missing or empty: unknown). `own`: its token is for this phone alone, as it always is from 3.0 on. `can`: what the call program knows besides placing calls, a list of words: `incoming`; empty for one before 1.2. All of these end after 100 characters, and there are 10 SIMs and 20 words at most.
   `call` = `{callId, dir, state, mode, number, phone, sim, startedAt, activeAt, phoneMicMuted, by}` or null. `dir`: `"out"` or `"in"`. `by`: `"page"`, or null as long as nobody has taken a call that rings.
   `build` names the files of the page: one that finds another `build` than in its first `hello` is out of date and loads itself again as soon as no call is on and nothing is being written. `bark` is about [Bark](#bark), `calls` and `missed` about
-  the [recent calls](#recent-calls), `user`, `login`, `logins`, `older` and `users` about [Users](#users), `callers` about [call programs before 3.0](#a-call-program-before-30), the rest about [SMS](#between-page-and-server-1).
+  the [recent calls](#recent-calls), `user`, `login`, `logins`, `older` and `users` about [Users](#users), `callers` about [call programs before 3.0](#a-call-program-before-30), `share` about [sharing](#between-page-and-server-2), the rest about [SMS](#between-page-and-server-1).
 - `phones` `{phones}`: when that changes.
 - `call.accepted` `{callId, mode, iceServers}`: now send `rtc.offer`.
 - `call.rejected` `{reason}`, with `callId` if it is about a `call.answer`.
@@ -365,10 +371,10 @@ HTTPS and JSON, always started by the app. Every request can be repeated without
   A phone that pairs with the code of another user than before is a new one there. For the user before it has been removed.
 - 403: wrong or expired code. 429: 5 failures per IP in 10 minutes, counted only while there is a code. 1000 failures in all end all codes. 507: this user has [too many phones](#what-one-of-them-can-take-up).
 
-**`POST /device/sync`** `{wait, phone, events}` with `Authorization: Bearer <token>` -> 200 `{send, telegram?}`. The token is `<device id>.<secret>`, 32 random bytes; the server keeps only the SHA-256 of the secret. The call program of this phone comes to `/ws/phone` with the same one.
+**`POST /device/sync`** `{wait, phone, events}` with `Authorization: Bearer <token>` -> 200 `{send, telegram?, share?}`. The token is `<device id>.<secret>`, 32 random bytes; the server keeps only the SHA-256 of the secret. The call program of this phone comes to `/ws/phone` with the same one.
 
 - `wait`: seconds the server may hold the answer, 0 to 300.
-- `phone`: `{model, version, canSend, lines, problems, telegram}`, complete every time. `model` is the name the owner knows the phone by (Android's device name).
+- `phone`: `{model, version, canSend, lines, problems, telegram, share}`, complete every time. `model` is the name the owner knows the phone by (Android's device name).
   - `lines`: `[{sub, slot, carrier, name, number, country}]`, the SIMs that are in the phone now. `number` is empty if the phone cannot read it, `country` is that of the SIM (`cn`, `hk`, ...). `null`: the app may not
     read them, or sees none in the first 3 minutes after a restart, when Android does not know them yet. In both cases the server keeps what it has.
   - `canSend`: the app may send SMS.
@@ -376,18 +382,20 @@ HTTPS and JSON, always started by the app. Every request can be repeated without
     some SMS with codes, see below), `telegram` (switched on, and failing for more than 10 minutes), `crashed` (in the last 24 hours). As long as the [call program](#the-call-program) does not run and is not just being started, one more says why (from 3.0 on): `calls_off` (the owner has not switched calls
     on), `calls_wifi` (no Wi-Fi, which it takes to start it), `calls_debugging` (wireless debugging cannot be switched on or does not answer, or the owner has switched USB debugging off again), `calls_pair` (the phone does not know the app's key, or not any more), `calls_failed` (anything else).
   - `telegram`: whether the app also forwards to Telegram, true or false. null, or missing in an app before 2.1: it cannot be switched, because no bot is set up there.
+  - `share`: how things are with [sharing](#waking-the-phone). Missing in an app before 3.3, which cannot do it.
 - `events`: at most 20 and 256 KB, but at least one if there are any, oldest first:
   - `{type:"sms.received", id, from, text, at, sentAt, sub, slot}`: `id` is made when the SMS arrives, `at` is when it arrived, `sentAt` what the network says. `sub` and `slot` are null if Android does not say.
     The server stores `text` without control characters (some senders put U+0001 in front) and without blank space at either end.
   - `{type:"sms.status", id, state, error}` about an SMS from the page.
 - `send`: `[{id, sub, to, text, expired}]`, oldest first: every SMS for this phone that it has not reported on yet. Any report about an SMS ends the offering.
 - `telegram`: true or false if the owner has switched that on the page and the phone has not said the same since. The app sets its own switch to it, and says so with its next request, which it sends at once.
+- `share`: what the phone is to do about [sharing](#waking-the-phone).
 
 The server stores the events and picks what is to be sent in one transaction, and answers after it. **What a 200 confirms has survived a power cut.** If anything goes wrong it answers 500 and nothing of the request is stored.
 It never refuses a request because of what an event looks like: one it cannot use is confirmed and ignored (logged by type), and an SMS with a usable id is always stored, whatever its other fields look like. Only if this user has no [room](#what-one-of-them-can-take-up)
 for another SMS it answers 413, and nothing of the request is stored. An SMS that it has already, and what has become of one from the page, need no room.
 
-It answers at once if there were events, if there is something to send or to switch, or if `wait` is 0. Else it holds the request until something is to be sent or switched, `wait` is over, or a newer request with a `wait` comes from the same phone (then
+It answers at once if there were events, if there is something to send, to switch or to do about sharing, or if `wait` is 0. Else it holds the request until there is, `wait` is over, or a newer request with a `wait` comes from the same phone (then
 the older one is answered with nothing). A phone is **online** while a request is held and for 60 s after the last answer, the one to `pair` included.
 
 401: the token is not good (any more). 413: over 1 MB, more than 100 events, or no room. 429: too many requests, see [the limits](#what-one-of-them-can-take-up).
@@ -419,7 +427,7 @@ Only over `/ws/client`, so that nothing overtakes anything. Values always come f
 
 message = `{seq, id, dir:"in"|"out", thread, address, text, device, line, at, sentAt, storedAt, state, handedAt, error, read}`. `seq` is the order of arrival at the server, and the order everywhere: `at` is only shown. `read`: 1 if it has been seen by itself, 0 if only `seen` counts for it.
 thread = `{key, last: message | null, lastIn}`; `last` is null once nothing is left, `lastIn` the highest `seq` of a received one, or 0.
-device = `{id, paired, model, version, canSend, online, seenAt, problems, telegram, telegramWaits, lines:[{id, sub, slot, carrier, name, number, country, active}]}`. One that was removed stays in the list with `paired: false`, and a line that is not in the
+device = `{id, paired, model, version, canSend, online, seenAt, problems, telegram, telegramWaits, share, lines:[{id, sub, slot, carrier, name, number, country, active}]}`, `share` as in [Sharing](#between-page-and-server-2). One that was removed stays in the list with `paired: false`, and a line that is not in the
 phone with `active: false`, because old messages point to them. `telegram` is what the owner wants, null if it cannot be switched, and `telegramWaits` true as long as the phone has not said that it is so.
 
 Page to server:
@@ -508,6 +516,170 @@ The app loads the page from the server and does not know this protocol. The two 
 - The address of the server is a setting of the app, `https://`, a host and, if it is not 443, a port. The one from the build is only what it begins with.
 
 Each side ignores what it does not know, so an app that was built earlier works with a newer page.
+
+## Sharing mobile data
+
+Another device of the owner, a **client**, goes online through one of the phones and its mobile data, wherever the two are. A site sees the address that the phone has from its carrier, never that of a Wi-Fi. TCP and UDP. Why it is built like this stands in [docs/share-mobile-data.md](../docs/share-mobile-data.md), what to mind with Android, Caddy and the clients
+in [docs/share-mobile-data-build.md](../docs/share-mobile-data-build.md). The app needs no root for it and nothing from the shell: any app may ask for mobile data beside the Wi-Fi, and bind a connection to it.
+
+```
+client (Surge, Clash) ==== Trojan in a WebSocket ====> relay <==== one connection per site ==== app, on the phone ---- mobile data, nothing else ----> site
+                                                         | JSON over a Unix socket
+                                                   main program: who may, how much, and waking the phone with the answer to /device/sync
+```
+
+The **relay** is a program of its own on the server, as a user of its own and without any network: it has two Unix sockets, one for Caddy and one for the main program. It reads neither the database nor the tokens of the phones. If it fails, SMS and calls go on.
+
+A phone shares if the server has `SHARE_SOCKET`, the owner has switched it on in the app, and has not paused it on the page. The page can pause it, but never switch it on.
+
+In the code `device` is the phone, as everywhere, and the device that goes online through it is `client`. In `phones.js` the word `share` was already taken, for the limit of work; what belongs to this is called `sharing` in the code of the main program.
+
+### Waking the phone
+
+`phone.share`, in every `/device/sync` from 3.3 on: `{on, roaming, state, why, opened, told, address, sim, udp}`.
+
+- `on`: the owner has switched sharing on at the phone. `roaming`: also while the SIM roams.
+- `state`: `idle` (no mobile network asked for, no connection to the relay), `starting`, `ready` or `failed`. It is never `starting` for more than 24 s, and seldom for more than 10.
+- `why`, with `failed`, else null: `no_mobile` (mobile data is switched off, no SIM, flight mode), `no_signal` (Android gives no mobile network, or says that nothing goes through it for the time being), `roaming` (and the owner does not want that), `vpn` (a VPN on the phone lets no app past it), `blocked` (there is a mobile network, but nothing gets through), `no_server` (the relay cannot be reached), `crashed`.
+- `opened`: the last number it has acted on, 0 if none. `told`: the highest `id` of a client that it has told its owner of, 0 if none. Both begin with 0 again when the phone is paired with another server or as another user's.
+- `address`: the address from which the mobile data goes out, as the relay last saw it, also when there is none at the moment, `""` if not known. `sim`: the subscription id of the SIM that mobile data goes through now, null if not known.
+- `udp`: true, from 3.4 on. Without it the app can do TCP only.
+
+`share` in the answer: `{open?, key?, added?}`. It is in every answer to a phone that has sent `phone.share`, also if there is nothing in it: by that the app knows that this server offers sharing. A phone that has not sent it gets none.
+
+- `open`, `key`: connect to the relay now. `open` is a **number**: the time in milliseconds when it was made, but always higher than the last one of this phone and than what it has `opened`. `key` is 32 random bytes in base64url. It opens `/share/phone` for this number and nothing else. The token of the phone never goes to the relay, because whoever has that reads SMS and places calls.
+- `added`: `[{id, name}]`, the clients with an `id` above `told`. The app shows its owner a notification about them, and says the new `told` with its next request, whether or not the notification could be shown.
+
+The relay says for which phones a client waits and when it takes a new number, see `wanted` in [Main program and relay](#main-program-and-relay). The main program makes the numbers:
+
+- Two numbers for one phone are at least 10 s apart, those for `share.test` included. One that is wanted earlier is made when the 10 s are over, if it is still wanted then.
+- The relay has the new number in its list before the phone hears of it.
+- The number is in the answers until the phone says it in `opened`, but only while a client waits or a test goes on. The `key` is only in memory: if the main program has been restarted in between, it makes a new number in place of that one. It does so too when what the phone has `opened` goes down: then it has been paired anew and would begin the last number again at `<number>.0`, and the relay may already have had a higher session of it.
+- As long as the phone has not said the last number, what it says of its `state` is about an earlier one. Until then it counts as `starting`.
+- It releases a request that waits at most 6 times a minute for one phone because of sharing, whatever the app does.
+
+The app, when `open` is higher than `opened`: it notes that as `opened`, sets `state` to `starting`, has its next request go out at once, and only then begins. Also if it thinks that it is `ready`: then it drops its free connections and connects anew. A number that is not higher is ignored. One that comes while sharing is off, or while `SyncService` does not run, is not noted either: it will be in the next answer again. Whenever its `state` changes or its owner uses one of the two switches, the next request goes out at once; anything else waits for that one.
+
+It has to be as strict as that because the server answers each request at once for as long as it wants something, and an app that has got more than 20 answers in a minute keeps quiet for the next one, with the SMS as well. With these rules there are 6 a minute at most, whatever clients, phone and network do.
+
+### The connections of the phone
+
+**`GET /share/phone`** at the address of the server, HTTP/1.1 over TLS, with `Connection: Upgrade`, `Upgrade: geovoice-share`, `Authorization: Bearer <key>`, `Share-Session: <number>.<count>` and `Share-Via: wifi` or `mobile`. 101 with `Upgrade: geovoice-share`, and from then on bare bytes. Each connection carries one site, or the UDP of one connection of a client, and is closed after it. As long as it carries none it is **free**.
+
+1. The relay: 2 bytes, the length of what follows, high byte first, then that many bytes of JSON, `{host, port, more}`. `host` is a name, or an IP address as text without brackets. `more`: so many others are waiting for a free connection right now. For UDP it is `{udp: true, more}`, and no app gets that which has not said `udp`.
+2. The phone, as soon as it has read that: 1 byte, `1`.
+3. The phone, within 10 s after that: 1 byte, the result. `0`: it is connected to the site, or ready for UDP. `1` `no_mobile`: there is no mobile network. `2` `refused`: that address or port is not allowed. `3` `no_name`: no such name. `4` `no_site`: the site does not take the connection. `5` `slow`: not within the 10 s. After anything but `0` the phone closes the connection.
+4. Bytes, both ways. What the client has sent before the `0` is passed on after it. When one end is over, what has come from it is passed on, the other end learns that it is over, and then all of it is closed. What the other one still says is for nobody, but it is fetched: whoever shuts the door on it can lose what is on its way in the other direction. The phone gives the site 30 s for that, the relay gives the phone 60 s, or 64 KB. With UDP the bytes are datagrams, see [below](#the-connections-of-the-clients), and when the client's end is over the phone closes it all at once: no site ever says over UDP that it has finished.
+
+- The **session** is `<number>.<count>`; `count` is how often the phone's way to the server has changed since that number, beginning with 0. The number is compared first, then the count, both as numbers. When a higher one comes, the relay closes the free connections of the one before and those without their `1`. Those in use stay, unless the phone has gone another way: the count is higher, or is not 0 with a new number, or the phone comes with that from another address or over another kind of network, or the way before was dead, see below. Then each of them is closed as soon as nothing has come through it for 30 s: a phone that has left its Wi-Fi cannot say goodbye. With UDP it is 3 s, and only what comes from the phone counts: the client goes on sending whether anybody hears it or not, and for its next datagram it opens another connection. A lower one gets 409, and so does a number that is not the last one.
+- `Share-Via`: this connection goes over Wi-Fi, or over mobile data as well. In the second case all that it carries goes over the SIM twice, and counts twice.
+- 400: one of the headers makes no sense, or something has been sent before the 101. 401: there is no key, or it is not that of the last number of any phone in the list. 409: see above. 503: the relay has no list yet, or this phone has 32 free connections. A phone whose limit is reached is let in all the same, and gets no site.
+- The phone keeps at least 8 free connections, and opens as many more as `more` says, up to 32 free ones in all. It opens the first ones at once, before it has the mobile network. A site that comes while it is `starting` gets its `1` right away, and its 10 s have begun. When the phone then becomes `failed`, those that have no result yet get `no_mobile`, and the free ones are closed. A router on the way may forget one that is quiet, some of them after less than a minute, and neither side would hear of that. So when the newest one has been free for 15 s the phone opens one more, and it closes those that have been free for 2 minutes, one a second at most. The relay closes one after 3 minutes: then the phone has already done so, and that has got lost.
+- If the phone does not get the 101: was it with a session that is not the current one any more, it is ignored, and a new one is opened with the current one. 401 for the current number: no more attempts, those in use go on, and the `state` becomes `idle`, not `failed`: if somebody waits, a new number comes. Anything else, and also if the relay closes the free ones: again after 1, 2, 5, and then every 10 s. When it has been without a free one for 9 s it is `failed`, `no_server`.
+- When 5 minutes have gone by without data on any connection and without a new number, it closes all of them, gives the mobile network back and is `idle`. From `failed` as well. As long as it is `failed` it goes on trying, every 10 s and whenever Android says something new about the network, and can become `ready` by itself.
+
+**`GET /share/whoami`** with the same `Authorization`: 200 and as text the address from which the request has come. 401 and 503 as above. Before the phone says `ready`, it asks this over a connection that is bound to the mobile network: that proves the way, and gives `address`. It asks again, once a minute at most, when three sites in a row have ended with `no_name`, `no_site` or `slow` and no other one has said anything for 5 s, and new sites wait for the answer: without a signal, or when the data of the SIM is used up, Android keeps the mobile network. If nothing comes for 9 s it is `failed`.
+
+**To a site** the phone connects in this order and no other: a new socket; bind it to the mobile network; look the name up on that network; check the address; connect; check that it goes through the interface of that network. If the binding fails that is the end of it, and no other network is ever tried. Allowed are public addresses only, and not port 25. If a VPN does not let it bind, to this network or to that of the way to the server, it is `failed`, `vpn`. Android gives the same error for a network that is gone, which is not that.
+
+**For UDP** the phone opens one socket, bound to the mobile network, and all that the client sends over this connection goes out through it, to as many sites as it likes and always from the same port. The same addresses and ports are allowed. Before something goes to an address for the first time the phone checks that the way there is through the interface of the mobile network. A name is looked up on that network, and from then on it is that address. During the lookup everything else goes on, and what is for that name waits, 64 KB at most.
+What comes back is passed on if something has gone to that address before, no matter to which port: others could reach the socket over the Wi-Fi. What is not allowed, cannot be found or has no way there is lost without a word, and so is an answer with more than 8192 bytes, because Clash would end the connection. A connection that is quiet stays until the client closes it, which Clash does a minute after the last datagram in either direction, or until it is the quietest of too many.
+
+### The connections of the clients
+
+**`/share`** is a WebSocket with Trojan in it, as Surge, Clash and others speak it. The first bytes, which may come in pieces: 56 digits, the SHA-224 of the client's secret in lower-case hex; CR LF; 1 byte, the command; 1 byte, the kind of address (`1` IPv4, `3` a name with its length in 1 byte before it, `4` IPv6); the address; 2 bytes, the port; CR LF. With command `1`, TCP, what follows is for the site. With `3`, UDP, that address is of no use and the port may be 0: what follows are datagrams, in both directions. Anything else is closed.
+Trojan knows no answer: if the site cannot be had, the connection is closed.
+
+- A datagram: the kind of address, the address and the port as above; 2 bytes, the size; CR LF; the data. One from the client says where it goes, one to the client where it comes from. That is always an IP address, also if the client has given a name: the first server for Trojan does it like this, and with a name Clash would end the connection. The relay does not look into them. If the app of the phone cannot do UDP, the connection is closed, and the phone is not woken for it.
+- The relay takes the SHA-256 of those 56 digits, as text, and looks it up in its list. What the client sends would do in place of its secret, so nobody keeps that.
+- Until then it is a stranger: for 10 s at most, and at most 300 of them at a time; for one more the oldest has to go. All of them together may have sent 16 MiB, else the one that has sent the most goes. A message has 1 MiB at most, and nothing is compressed. 503: the relay has no list yet.
+- A phone has at most 200 connections in use. For one more, the one that has been quiet for the longest is closed.
+
+### How a client gets a connection
+
+It gets the newest free connection of its phone, whatever the list says about that phone: a router may have forgotten the older ones. If there is none it waits, for 10 s at most, and the relay goes by what the list says:
+
+| The phone is | |
+|---|---|
+| `idle`, or nobody knows | it takes a new number, at once |
+| `starting` | it waits |
+| `ready` | it waits: for each connection that is used the phone opens another. Only if the way or the free ones are dead it takes a new number |
+| `failed` | within 30 s after that: the client is closed at once. Later: a new number |
+| not online | the client is closed at once |
+
+- **The way is dead** if a connection has been without its `1` for 3 s, or a client has been waiting for 3 s although the phone is `ready`, and in those 3 s nothing at all has come from that phone, no new connection either. Then all free connections of this session are closed. Those of a higher one are used if there are any, else it takes a new number. The client whose `1` is missing waits again, with what is left of its 10 s. As long as anything comes from the phone the way is only slow, and it waits on. If something comes after all it has only stood still, and then the new number ends nothing that is in use.
+- **The free ones are dead** if a client's 10 s are over, its `1` has been missing for the last 5 s or longer, and only from others something has come: those in use go on, and a router has forgotten the quiet ones. It is the same if it has got no connection at all in its 10 s from a phone that was `ready` all the time and has opened none: then the phone believes that it still has some. They are closed as above, and the clients after this one take a new number.
+- If a connection closes before its `1`, the client gets the next one at once. After the `1` its site is never given to another one. For the result the relay waits 12 s. If it does not come, or makes no sense, the client is closed, and that is a `no_answer`.
+
+### Main program and relay
+
+The relay listens at `control.sock` in its directory (`RUNTIME_DIRECTORY`; for Caddy it is `http.sock`), the main program connects there, and again after 0.5, 1, 2, then every 5 s. JSON, one message per line.
+
+From the main program:
+
+- `list` `{calls, phones}`: first of all on each connection, and whenever anything in it changes. Always all of it. `calls`: somebody is in a call on this server. phone = `{id, key, open, state, why, online, udp, left, seq, clients:[{id, hash}]}`: only phones that share. `key`: SHA-256 of the key of the last number, of its 43 characters as text, in hex, null if there is none. `state` and `why`: as above, or `unknown` if the phone has not been there since the main program has started. `online`: null instead of false in the first
+  60 s after that start. `udp`: its app has said that it can do that, null if the phone has not been there since that start: then for the relay it is as before. `left`: so many bytes it may still use, of today's and this month's limit the lesser; worked out anew at midnight. `seq`: the last report of its usage that is stored, and that `left` allows for. `hash`: of the client, in hex. The relay closes at once all that belongs to a phone or a client that is not in the list any more.
+- `stored` `{phone, seq}`: that report is on disk, or is of no use: an old one, or one about a phone that is not there any more. It comes before the `list` with the new `seq`.
+
+From the relay:
+
+- `wanted` `{phones:[{id, over}]}`: for which phones a client waits, first of all on each connection, and when it changes. Always all of them. `over`: it takes a number that is higher than this one. null: the last one will do, the phone only has to hear of it.
+- `usage` `{phone, seq, clients:[{id, down, up, twice}]}`: bytes since the last report; `down` from the site, `up` to it, `twice`: so many of them have gone through a `mobile` connection and count once more. Once a minute if there are any, and before the relay ends. Counted is what has been passed on, with UDP also what stands before each datagram: when a download is broken off, about 1 MB may have come over the SIM and still be in the buffers. It comes again until it is `stored`, and until then nothing new is added to it. `seq` goes up by one each time, after the one in the list. The main program stores each `seq` once.
+- `failed` `{phone, client, why}`: a client has not got its site: `offline`, `used_up`, `no_answer` (no connection in time), or a word from the phone: its `why`, or one of the results above.
+- `from` `{phone, address, via}`: where the phone's connections come from, when that is new, and again on each connection of the main program, which has it only in memory. A phone that was not in the list for a while is new.
+
+The relay takes off `left` itself what it has not reported yet, and stops at 0: it closes everything of that phone and takes nothing new. Without the main program it goes on with the list it has. While `calls` is true everything that goes through it together gets 250,000 bytes a second: the calls come first.
+
+The main program checks everything that comes from the relay, as it does with a page: a phone or client that it does not have is ignored, a line with more than 64 KB ends the connection, and so does more than 2 s of work in 20 s. A `list` can be longer than that, so the relay takes lines of any length. Neither of the two ever logs where a client goes.
+
+### Between page and server
+
+`share` in `hello`: null if the server does not offer sharing, else `{host, port}`: where a client connects to. An IPv6 address is without brackets.
+
+`share` of a device: null if the server does not offer it or the phone has been removed, else `{on, roaming, paused, state, why, address, wifi, via, sim, udp, day, month, usedDay, usedMonth, failed, clients}`. `on`, `roaming`, `state`, `why`, `address`, `sim`, `udp`: as the phone has said; `on` null: its app is older than 3.3, `udp` false: it is older than 3.4, `state` `unknown` and `udp` null: it has not been there since the server has started. When the main program has been without the relay for 10 s, `state` is `failed` and `why` `no_relay`, whatever the phone says. `wifi`: from where the phone last connected to the relay, `via` how. `day`, `month`: the limits in bytes, `usedDay`, `usedMonth`: what has been used of them, by all its clients.
+`failed`: `{client, why, at}`, the last one, or null. client = `{id, name, made, used, usedDay, usedMonth}`; `used`: when it last was, null if never. If several things keep a phone from being used the page names the first of these: too old, off, paused, used up (`usedMonth >= month` or `usedDay >= day`), not online, and then its `state`.
+
+Page to server:
+
+- `share.add` `{device, name}`: the answer to this page, and to no other, is `share.added` `{device, id, name, secret}`, after the `devices` that has the client in it. `secret` is 32 random bytes in base64url, and this is the only time that it is seen. Or `share.rejected` `{device, reason}`: `full` (20 clients), `old` (the app is older than 3.3), `gone` (no such phone). A page that gets a `share.added` it does not wait for any more removes that client at once: nobody has its secret.
+- `share.remove` `{id}`: what it has open is closed at once. What it has used still counts.
+- `share.set` `{device, paused?, day?, month?}`: `day` and `month` in bytes, at least 10 MB and at most 1 PB.
+- `share.test` `{device}`: wakes the phone with a new number, even if it is `ready`. To this page, after 25 s at most: `share.tested` `{device, why, address, wifi, via}`. `why`: null if it has worked, that of the phone if not, or without asking the phone `old`, `off`, `paused`, `used_up`, `offline`, `no_relay`; `no_answer` if it has said nothing in time. The other three are what is known last, also with a `why`.
+
+When a user is [locked](#between-page-and-server) all their phones are paused: whoever had a secret of theirs must not go on with it. They stay so when the user is let in again. Only a release that knows of sharing does that: if somebody goes back to an older one and locks a user there, the phones are not paused after the next update.
+
+`name`: as for a user.
+
+### What is stored
+
+The clients with the SHA-256 that the relay looks for, and for each client and day (by the clock of the server) the bytes `down`, `up` and `twice`, for 400 days. For a phone: whether it shares, as the app has last said, paused, the two limits (2 GB a day and 20 GB a month to begin with), the last number, the SHA-256 of its key, and `seq`. Those three have to outlast a restart: each update of the server is one. What else a phone says about itself is only in memory.
+Nothing says where a client has been.
+
+The `id` of a client is never used again. Removing a phone, or the user it belongs to, removes its clients and its usage with it: the same phone can come back, and the secrets from before must not. That and the pause for a locked user also happen on a server that does not offer sharing at the moment.
+
+### In the app, for sharing
+
+- It runs in a process of its own, `:share`, which [`SyncService`](#in-the-app) binds when a number comes and lets go when it is `idle` and nothing is in use any more. Whatever happens in there, SMS and calls go on. The two speak through `IShare` and `IShareListener`, all of it `oneway`, with `Order` and `Report`: nobody ever waits for the other.
+- The loop for the SMS only reads the last report. `:share` has 12 s until it says its first word about a number, and 12 more until it is not `starting` any more. Else it hangs, and the main process ends it. If it is gone without having been asked to: `failed`, `crashed`, and for 2 minutes, in which the phone stays awake, no number gets it started again. After 5 minutes the main process says `idle` in its place.
+- Only the main process has the settings. `:share` gets what it needs with each `Order`.
+- A notification says that the phone is being used, how much of today, and has a button that switches sharing off. For good: only the owner switches it on again, in the app.
+- When the phone is unpaired, or paired as another user's, sharing is switched off, as calls are. When only the address of its server changes it stays on, and the next number comes from there.
+
+### Numbers
+
+| | |
+|---|---|
+| free connections that the phone keeps | at least 8, with `more` up to 32 |
+| how long one is free | 2 min, and a new one at least every 15 s |
+| connections in use per phone | 200 |
+| how long a client waits for the phone | 10 s, if it is not online not at all |
+| how long the phone has for a site | 10 s |
+| without data | after 5 min everything is closed |
+| `failed`, and somebody comes again | the next number after 30 s |
+| between two numbers | 10 s |
+| limits per phone, all its clients together | 2 GB a day, 20 GB a month, unless the owner sets others |
+| clients per phone | 20 |
+| all sharing together while somebody is in a call | 2 Mbit/s |
 
 ## Bark
 

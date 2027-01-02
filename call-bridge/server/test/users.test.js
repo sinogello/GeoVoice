@@ -97,7 +97,7 @@ test('the admin adds somebody, who gets in with the ticket and has a place of th
   const own = await openPage(as(server, await getCookie(server, ticket)));
   const { build, login: login_, logins, ...hello } = await own.next('hello');
   assert.deepEqual(hello, {
-    type: 'hello', phones: [], call: null, devices: [], unread: 0, seen: 0, bark: null, calls: [], missed: 0, user: { id, name: '小明', admin: false }, older: false, users: null, callers: [],
+    type: 'hello', phones: [], call: null, devices: [], unread: 0, seen: 0, bark: null, share: null, calls: [], missed: 0, user: { id, name: '小明', admin: false }, older: false, users: null, callers: [],
   });
   assert.deepEqual(logins.map(one => one.id), [login_]);
   for (const one of [page, second]) near((await told(one, ([, added]) => added.logins === 1 && added.ticketUntil === null))[1].seenAt);

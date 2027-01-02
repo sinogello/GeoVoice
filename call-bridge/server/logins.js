@@ -14,6 +14,10 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 const inOneForm = text => text.normalize('NFKC').toUpperCase().replace(/[\s\p{Pd}\p{Cf}]/gu, '').replace(/[IL]/g, '1').replaceAll('O', '0');
 
+// The name that somebody gives to a user, or to a device that goes online through a phone.
+export const tidy = name => (typeof name === 'string' ? name.replace(/\p{Cc}/gu, '').trim() : '');
+export const isName = m => tidy(m.name) && [...tidy(m.name)].length <= 30;
+
 // Returns the ticket as it is shown. The one before is no good any more. `by`: the login on whose page it is made.
 export function createTicket({ access, transaction }, user, ms, by = null) {
   const ticket = Array.from({ length: 12 }, () => ALPHABET[randomInt(32)]).join('');
@@ -287,9 +291,11 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     transaction(() => {
       access.endAll.run(user);
       access.noTicket.run(user);
+      access.pauseSharing.run(user); // on what they have lost there can be the secret of a client as well
     });
     codes.forget(user);
     ids.forEach(id => cut(user, id));
+    accounts.get(user).phones.tell();
     accounts.get(user).bark?.off(); // else it goes on to the iPhone that they may have lost, and they cannot get in to stop it
   }
 
@@ -299,8 +305,6 @@ export function createLogins(config, store, { build, accounts, codes, open, clos
     send(page, { ...answer, ticket, seconds: ms / 1000 });
   }
 
-  const tidy = name => (typeof name === 'string' ? name.replace(/\p{Cc}/gu, '').trim() : '');
-  const isName = m => tidy(m.name) && [...tidy(m.name)].length <= 30;
   const isUser = m => Number.isSafeInteger(m.id) && accounts.has(m.id) && !leaving.has(m.id);
   const isOther = m => isUser(m) && m.id !== ADMIN;
   const { loginTicket, userTicket } = config.timers;

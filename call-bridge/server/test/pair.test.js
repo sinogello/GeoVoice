@@ -22,7 +22,7 @@ test('pairing, and what the page shows of a phone', async t => {
   const { devices: [device], paired } = await page.next('devices');
   assert.equal(paired, device.id);
   assert.deepEqual({ ...device, id: null, seenAt: null, lines: device.lines.map(line => ({ ...line, id: null })) },
-    { id: null, seenAt: null, paired: true, model: 'Fake 1', version: '2.0', canSend: true, problems: ['battery'], online: true, telegram: null, telegramWaits: false,
+    { id: null, seenAt: null, paired: true, model: 'Fake 1', version: '2.0', canSend: true, problems: ['battery'], online: true, telegram: null, telegramWaits: false, share: null,
       lines: [CN, HK].map(line => ({ id: null, ...line, active: true })) });
   await app.sync();
   await app.sync();

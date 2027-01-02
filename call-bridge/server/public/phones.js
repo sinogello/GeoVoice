@@ -1,6 +1,6 @@
 // The phones, one of the settings, and how one is added.
 import { data } from './sms.js';
-import { leftText, moment, problemText } from './smstext.js';
+import { AWAY, leftText, moment, problemText } from './smstext.js';
 import { pretty } from './number.js';
 import { $, button, copy, keep, make, put, twice, warn } from './dom.js';
 
@@ -147,8 +147,9 @@ function remover({ id, model }, note) {
     if ((paired && !host.send({ type: 'device.remove', id })) || tokens.some(one => !host.send({ type: 'caller.remove', id: one.id }))) failed('现在连不上服务器，没有移除。');
   }, on => {
     const device = now(), calls = device.caller?.own || (canCall(device) && !device.problems.includes(OFF));   // also while the phone is away
+    const clients = device.share?.clients.length ? '用它上网的设备也会断开，以后要重新添加。' : '';
     warn(note, !on ? '' : !device.paired ? '移除后不能再用它打电话，打给它的电话也不会提醒你。'
-      : calls ? '移除后收不到它的新短信，也不能再用它打电话。已有的短信还在。' : '移除后收不到它的新短信，已有的短信还在。');
+      : `${calls ? '移除后收不到它的新短信，也不能再用它打电话。已有的短信还在。' : '移除后收不到它的新短信，已有的短信还在。'}${clients}`);
   });
   return remove;
 }
@@ -194,7 +195,7 @@ function fillCard(item, device) {
   const lines = device.lines.filter(line => line.active);
   keep(numbers, lines.length ? lines : [{ id: 0 }], line => line.id, () => make('li'), (li, line) => put(li, !line.id ? '没有读到 SIM 卡'
     : [`卡 ${line.slot + 1}`, line.carrier || line.name, line.number ? pretty(line.number) : '手机不知道这张卡的号码'].filter(Boolean).join(' · ')));
-  const help = [...(device.online ? [] : ['请看看它有没有开机、联网。如果它重启过，要先解锁一次。']), ...[word, ...troubles(device)].filter(one => one && one !== OFF).map(problemText)];
+  const help = [...(device.online ? [] : [AWAY]), ...[word, ...troubles(device)].filter(one => one && one !== OFF).map(problemText)];
   keep(problems, help, text => text, () => make('li', 'notice'), put);
   put(off, word === OFF ? problemText(OFF) : '');
   put(codes, device.problems.includes('otp') ? problemText('otp') : '');

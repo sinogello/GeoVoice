@@ -14,8 +14,14 @@ import java.text.Normalizer
 /** Where this phone belongs: the server's address and the token it knows this phone by. */
 data class Pairing(val address: String, val token: String)
 
-/** What the server wants: SMS to be sent, and Telegram switched on or off. Null: that stays as it is. */
-class Answer(val send: List<Item>, val telegram: Boolean?)
+/** What the server wants: SMS to be sent, and Telegram switched on or off. Null: that stays as it is. [share] is null if it does not offer that. */
+class Answer(val send: List<Item>, val telegram: Boolean?, val share: ShareWish?)
+
+/** `share` in an answer, see "Waking the phone" in PROTOCOL.md. [open]: 0 if there is none. [added]: whom the owner has to hear of. */
+data class ShareWish(val open: Long = 0, val key: String = "", val added: List<Client> = emptyList())
+
+/** A device that may go online through this phone. */
+data class Client(val id: Long, val name: String)
 
 class ServerException(val code: Int) : IOException("HTTP $code")
 
@@ -63,7 +69,16 @@ class ServerApi(private val address: String, private val token: String? = null) 
                 item.optBoolean("expired", true),
             )
         }
-        return Answer(items, answer.opt("telegram") as? Boolean)
+        return Answer(items, answer.opt("telegram") as? Boolean, (answer.opt("share") as? JSONObject)?.let(::shareWish))
+    }
+
+    private fun shareWish(share: JSONObject): ShareWish {
+        fun number(from: JSONObject, name: String) = (from.opt(name) as? Number)?.toLong() ?: 0
+        val added = share.opt("added") as? JSONArray ?: JSONArray()
+        return ShareWish(
+            number(share, "open"), share.opt("key") as? String ?: "",
+            (0 until added.length()).mapNotNull(added::optJSONObject).map { Client(number(it, "id"), it.opt("name") as? String ?: "") },
+        )
     }
 
     /** Ends the request from another thread. */

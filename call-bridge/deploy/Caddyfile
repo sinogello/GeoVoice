@@ -1,5 +1,6 @@
 {
 	admin off
+	grace_period 5s
 	auto_https disable_redirects
 	default_sni @PUBLIC_IP@
 	servers {
