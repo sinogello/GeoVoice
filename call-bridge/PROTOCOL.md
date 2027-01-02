@@ -10,7 +10,7 @@ Other people can use the same server, each with their own phones, see [Users](#u
 - **Sharing**: other devices of the owner go online through a phone and its mobile data. Off unless whoever runs the server and the owner of the phone have both switched it on. See [Sharing mobile data](#sharing-mobile-data).
 
 The first version that was published is v8, with 3.1 of the app and 1.2 of the Mac app. What this text says about earlier ones (the access code, old cookies, `older`, call programs before 3.0) is there only for the devices that came from them. A new server never meets any.
-Sharing is what v9 adds, with 3.3 of the app, which was never published, and with 3.4 for UDP too. Nothing else has changed, so each part goes on with the others as they were in v8.
+Sharing is what v9 adds, with 3.3 of the app, which was never published, with 3.4 for UDP too, and with 3.5 for [choosing the SIM](#choosing-the-sim) on the page. Nothing else has changed, so each part goes on with the others as they were in v8.
 
 On each phone there is one app, 通信中转, for all of this. The owner pairs it once with the server. It has the part for calls in it, a program that runs beside the app as another user of the phone, see [The call program](#the-call-program).
 
@@ -287,7 +287,7 @@ the app tells the server why, see `problems` in [Between app and server](#betwee
 
 An app cannot look for a process of another user. So it is the program that comes: it calls `hello` of the app's ContentProvider (`<application id>.calls`), which starts the app if it does not run. Nobody but the shell and root gets an answer there.
 
-- The program brings `program`, a Binder (`IProgram`): `problem()`, null if it is connected to the server, else why it is not, in words for the owner; `busy()`, there is a call or the phone rings; `changed()`, what it has been told is different now; `stop()`, end for good, and hang up if there is a call; `closeQuestion()`, take away what the phone asks about wireless debugging.
+- The program brings `program`, a Binder (`IProgram`): `problem()`, null if it is connected to the server, else why it is not, in words for the owner; `busy()`, there is a call or the phone rings; `changed()`, what it has been told is different now; `stop()`, end for good, and hang up if there is a call; `closeQuestion()`, take away what the phone asks about wireless debugging; `useSim()` and `endSim()`, for [choosing the SIM](#choosing-the-sim). A program that is older than the app answers 0 to what it does not know.
 - It gets `address` and `token` of the server, `apk`, the path of the app's APK, and `app`, a Binder that lives as long as the app's process. Nothing in the answer: calls are switched off, or the phone is not paired with a server, or that does not know it any more. Then the program ends with 0. No answer: it asks again later.
 - Each side hears when the other one ends. The program then says hello again, after 10 s, and less and less often if there is no answer. The app gives the program 25 s to come back by itself, then starts it.
 - If a later answer is another one than the first, the program ends with 4 as soon as there is no call, and begins anew with that. If the app is no longer there it ends with 0, but only after half a minute, because in the middle of an update there is none either. If the owner has stopped the app by force it ends with 5, because its hello would start the app.
@@ -536,19 +536,21 @@ In the code `device` is the phone, as everywhere, and the device that goes onlin
 
 ### Waking the phone
 
-`phone.share`, in every `/device/sync` from 3.3 on: `{on, roaming, state, why, opened, told, address, sim, udp}`.
+`phone.share`, in every `/device/sync` from 3.3 on: `{on, roaming, state, why, opened, told, address, sim, udp, chosen}`.
 
 - `on`: the owner has switched sharing on at the phone. `roaming`: also while the SIM roams.
 - `state`: `idle` (no mobile network asked for, no connection to the relay), `starting`, `ready` or `failed`. It is never `starting` for more than 24 s, and seldom for more than 10.
 - `why`, with `failed`, else null: `no_mobile` (mobile data is switched off, no SIM, flight mode), `no_signal` (Android gives no mobile network, or says that nothing goes through it for the time being), `roaming` (and the owner does not want that), `vpn` (a VPN on the phone lets no app past it), `blocked` (there is a mobile network, but nothing gets through), `no_server` (the relay cannot be reached), `crashed`.
 - `opened`: the last number it has acted on, 0 if none. `told`: the highest `id` of a client that it has told its owner of, 0 if none. Both begin with 0 again when the phone is paired with another server or as another user's.
-- `address`: the address from which the mobile data goes out, as the relay last saw it, also when there is none at the moment, `""` if not known. `sim`: the subscription id of the SIM that mobile data goes through now, null if not known.
+- `address`: the address from which the mobile data of this `sim` goes out, as the relay last saw it, also when there is none at the moment, `""` if not known. `sim`: the subscription id of the SIM that mobile data goes through now, or would go through, null if there is none. Before 3.5 it was only known after the first use, and `address` could be that of another SIM.
 - `udp`: true, from 3.4 on. Without it the app can do TCP only.
+- `chosen`: `{id, state, why}`, from 3.5 on: what has become of the last [choice](#choosing-the-sim). Without it the app cannot do that. Before the first one it is `{id: 0, state: "done", why: null}`, and again when the phone is paired with another server or as another user's. A `state` that the server does not know counts as `going`.
 
-`share` in the answer: `{open?, key?, added?}`. It is in every answer to a phone that has sent `phone.share`, also if there is nothing in it: by that the app knows that this server offers sharing. An app older than 3.3 gets none.
+`share` in the answer: `{open?, key?, added?, choose?}`. It is in every answer to a phone that has sent `phone.share`, also if there is nothing in it: by that the app knows that this server offers sharing. An app older than 3.3 gets none.
 
 - `open`, `key`: connect to the relay now. `open` is a **number**: the time in milliseconds when it was made, but always higher than the last one of this phone and than what it has `opened`. `key` is 32 random bytes in base64url. It opens `/share/phone` for this number and nothing else. The token of the phone never goes to the relay, because whoever has that reads SMS and places calls.
 - `added`: `[{id, name}]`, the clients with an `id` above `told`. The app shows its owner a notification about them, and says the new `told` with its next request, whether or not the notification could be shown.
+- `choose`: `{id, sub}`, see [Choosing the SIM](#choosing-the-sim).
 
 The relay says for which phones a client waits and when it takes a new number, see `wanted` in [Main program and relay](#main-program-and-relay). The main program makes the numbers:
 
@@ -558,9 +560,32 @@ The relay says for which phones a client waits and when it takes a new number, s
 - As long as the phone has not said the last number, what it says of its `state` is about an earlier one. Until then it counts as `starting`.
 - It releases a request that waits at most 6 times a minute for one phone because of sharing, whatever the app does.
 
-The app, when `open` is higher than `opened`: it notes that as `opened`, sets `state` to `starting`, has its next request go out at once, and only then begins. Also if it thinks that it is `ready`: then it drops its free connections and connects anew. A number that is not higher is ignored. One that comes while sharing is off, or while `SyncService` does not run, is not noted either: it will be in the next answer again. Whenever its `state` changes or its owner uses one of the two switches, the next request goes out at once; anything else waits for that one.
+The app, when `open` is higher than `opened`: it notes that as `opened`, sets `state` to `starting`, has its next request go out at once, and only then begins. Also if it thinks that it is `ready`: then it drops its free connections and connects anew. A number that is not higher is ignored. One that comes while sharing is off, or while `SyncService` does not run, is not noted either: it will be in the next answer again. Whenever its `state` or `chosen` changes or its owner uses one of the two switches, the next request goes out at once; anything else waits for that one.
 
 It has to be as strict as that because the server answers each request at once for as long as it wants something, and an app that has got more than 20 answers in a minute keeps quiet for the next one, with the SMS as well. With these rules there are 6 a minute at most, whatever clients, phone and network do.
+
+### Choosing the SIM
+
+A phone with two SIMs uses one of them for mobile data, for its own apps and for the clients. The owner can choose the other one on the page. That is the phone's own setting: it goes for the whole phone, and it stays. No app may change it, but the shell may, so the [call program](#the-call-program) does it. Without that the owner has to do it at the phone.
+
+The new SIM can turn out to have no data, and then, without Wi-Fi, nobody could reach the phone any more. So it is only a trial at first, and the phone goes back to the SIM from before if the server does not answer over the new one.
+
+1. A page says `share.choose`. The main program gives that an `id`, made like a number, and the phone gets `choose` with every answer until it says this `id` in `chosen`, at once if it can, but for 3 minutes at most. It has one at a time.
+2. The app, when the `id` is higher than the one in `chosen` and it is not at another one: it notes it on disk, has its next request go out at once with `going`, and does the rest beside the loop, with the phone kept awake. If mobile data is switched off, or the SIM roams and the owner has not allowed for that, that is the end of it: the page never switches anything on that is off at the phone.
+3. It has the call program take the new SIM, `useSim(sub, seconds)`: 1, it has; 2, there is a call; 3, no such SIM is in the phone and switched on; 4, Android has not let it. What it does is what the phone's own settings do: `SubscriptionManager.setDefaultDataSubId`, by which Android also switches off the data of every other SIM, and then `TelephonyManager.setDataEnabledForReason(DATA_ENABLED_REASON_USER, true)` for the new one. It also deletes `user_preferred_data_sub` from the global settings: there are systems that go back to the SIM noted there when the phone restarts, and have its data switched off.
+4. The app asks Android for the mobile network of this SIM and of no other (`TelephonyNetworkSpecifier`), and asks the server for `/healthz` over it, again and again for a minute. With Wi-Fi as well: when the phone leaves that it would be too late.
+5. If the server has answered, `endSim(true)`, and it stays like that. Else `endSim(false)`, and the call program goes back. So it does by itself as soon as the app's process has ended, and if it has heard nothing for so many `seconds`, 120. `endSim(true)` after that is answered with false.
+6. The app says in `chosen` how it has ended, `state` `done` or `failed`, and has the next request go out at once.
+
+**Going back** is what step 3 does, with the SIM from before, until Android itself says that this is the SIM for mobile data and has that switched on for it. So the call program looks again after 5 s, for the first minute every 5 s and then once a minute, and does both steps again as long as it is not so, however long that takes. Android switches mobile data on and off a moment later than it is told; and if the new SIM drops out during the trial Android takes the other one by itself, or none, and switches mobile data on for neither. While there is a call, also one from the page that is not dialled yet, or while the SIM from before is not in the phone, it only looks. If a third SIM is the one for mobile data by then, the owner has changed it, and it stays like that. Else mobile data is on afterwards, also if the owner has switched it off at the phone in the meantime: without it nobody could reach the phone.
+
+The two SIMs are noted in a file, `data-sim`, and that is on the disk itself before anything is changed. The file goes when the trial is over. A call program that finds it when it starts goes back first of all, however old it is. Before one ends by its own will it goes back too, even in a call, because after 0 and 5 nobody starts it again. It looks for 3 s whether it is done, and no look counts before the first second is over: until Android begins with what it was told last, everything seems to be as it was before.
+
+One case remains: if the call program has ended during the trial and cannot be started again, nobody goes back until it can. After a restart of the phone that takes Wi-Fi, and if somebody has switched USB debugging off at the phone, the owner has to have the app start it again. If the new SIM works the page shows it as the one in use until then, and does not say that the phone goes back.
+
+What is open breaks off when the SIM changes, and the phone has no mobile network for some seconds. Meanwhile its `state` can be `failed`, and without Wi-Fi it is not online. That comes right by itself, as with any other mobile network that goes and comes, and the clients come back over the new SIM. Without Wi-Fi calls on the page need mobile data too, and during a call most phones have none on the other SIM: so then they only work with the number that is used for it.
+
+`why`, with `failed`, else null. Nothing has been changed: `off` (the owner has just switched sharing off), `no_mobile` (mobile data is switched off, or flight mode is on), `roaming` (this SIM roams, and the owner does not want to share then), `no_roaming` (it roams, and in the phone's settings it may not use data then), `in_call`, `no_sim`, `denied` (Android has not let it), or a word from `problems` that begins with `calls_`: the call program does not run. The phone has gone back: `no_signal` (Android has given no network of that SIM), `blocked` (it has, but the server could not be reached over it), `vpn` (a VPN on the phone lets no app past it, so nobody can say), `crashed` (the app or the call program has ended in the middle of it).
 
 ### The connections of the phone
 
@@ -636,7 +661,8 @@ The main program checks everything that comes from the relay, as it does with a 
 
 `share` in `hello`: null if the server does not offer sharing, else `{host, port}`: where a client connects to. An IPv6 address is without brackets.
 
-`share` of a device: null if the server does not offer it or the phone has been removed, else `{on, roaming, paused, state, why, address, wifi, via, sim, udp, day, month, usedDay, usedMonth, failed, clients}`. `on`, `roaming`, `state`, `why`, `address`, `sim`, `udp`: as the phone has said; `on` null: its app is older than 3.3, `udp` false: it is older than 3.4, `state` `unknown` and `udp` null: it has not been there since the server has started. A newer app that has never said whether it shares, because it was last there before this server first offered that, counts as switched off: till then nobody can switch it on. When the main program has been without the relay for 10 s, `state` is `failed` and `why` `no_relay`, whatever the phone says. `wifi`: from where the phone last connected to the relay, `via` how. `day`, `month`: the limits in bytes, `usedDay`, `usedMonth`: what has been used of them, by all its clients.
+`share` of a device: null if the server does not offer it or the phone has been removed, else `{on, roaming, paused, state, why, address, wifi, via, sim, udp, day, month, usedDay, usedMonth, failed, clients, chooses, choice}`. `on`, `roaming`, `state`, `why`, `address`, `sim`, `udp`: as the phone has said; `on` null: its app is older than 3.3, `udp` false: it is older than 3.4, `state` `unknown` and `udp` null: it has not been there since the server has started. A newer app that has never said whether it shares, because it was last there before this server first offered that, counts as switched off: till then nobody can switch it on. When the main program has been without the relay for 10 s, `state` is `failed` and `why` `no_relay`, whatever the phone says. `wifi`: from where the phone last connected to the relay, `via` how. `day`, `month`: the limits in bytes, `usedDay`, `usedMonth`: what has been used of them, by all its clients.
+`chooses`: its app can [choose the SIM](#choosing-the-sim). `choice`: `{line, state, why, at}`, the last one since the server has started, or null. `line` is one of `lines` of the device. `state` is `going` from the press of the button on, later `state` and `why` are what the phone says, and `at` is when it became like that. After `no_answer` it is null again if the phone comes back and still says an older `id` in `chosen`: then it has not taken it, and is not told of it any more. As long as it is `going` the page says so and nothing else about the state of this phone, and until 10 s after that the server notes nothing in `failed`.
 `failed`: `{client, why, at}`, the last one, or null. client = `{id, name, made, used, usedDay, usedMonth}`; `used`: when it last was, null if never. If several things keep a phone from being used the page names the first of these: too old, off, paused, used up (`usedMonth >= month` or `usedDay >= day`), not online, and then its `state`.
 
 Page to server:
@@ -645,6 +671,7 @@ Page to server:
 - `share.remove` `{id}`: what it has open is closed at once. What it has used still counts.
 - `share.set` `{device, paused?, day?, month?}`: `day` and `month` in bytes, at least 10 MB and at most 1 PB.
 - `share.test` `{device}`: wakes the phone with a new number, even if it is `ready`. To this page, after 25 s at most: `share.tested` `{device, why, address, wifi, via}`. `why`: null if it has worked, that of the phone if not, or without asking the phone `old`, `off`, `paused`, `used_up`, `offline`, `no_relay`; `no_answer` if it has said nothing in time. The other three are what is known last, also with a `why`.
+- `share.choose` `{device, line}`: have the phone use this SIM for mobile data. What comes of it is in `choice`, for all pages. Nothing happens while another one is `going`. `failed` without asking the phone: `old`, `off`, `no_sim`, `offline`. `no_answer`: the phone has not said within 3 minutes how it has ended. Without Wi-Fi it can say nothing before the trial is over, not even that it is at it. If it says later after all how it has ended, that counts. A page that has lost its connection after this message and finds the same `choice` in the next `hello` as before sends it once more, within a minute, unless it has told its owner since then that nothing has been changed.
 
 When a user is [locked](#between-page-and-server) all their phones are paused: whoever had a secret of theirs must not go on with it. They stay so when the user is let in again. Only a release that knows of sharing does that: if somebody goes back to an older one and locks a user there, the phones are not paused after the next update.
 
@@ -679,6 +706,7 @@ The `id` of a client is never used again. Removing a phone, or the user it belon
 | between two numbers | 10 s |
 | limits per phone, all its clients together | 2 GB a day, 20 GB a month, unless the owner sets others |
 | clients per phone | 20 |
+| choosing the SIM | 1 min to reach the server over it, after 2 min the phone goes back by itself, after 3 min the page does not wait any longer |
 | all sharing together while somebody is in a call | 2 Mbit/s |
 
 ## Bark

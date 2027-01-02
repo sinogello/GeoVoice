@@ -95,7 +95,7 @@ class Web private constructor(private val context: Context) : Loop.Host {
             settings.pairing = Pairing(address, token)
             // Another id at the same server is another user of it. Nobody has asked the owner whether they may use the mobile data.
             val isSame = before?.address == address && before.token.substringBefore('.') == token.substringBefore('.')
-            if (!isSame) attempt { Sharing.get(context).forget() }
+            if (!isSame) forgetSharing()
         }
         start()
         attempt { Calls.get(context).pairingChanged() }
@@ -119,16 +119,24 @@ class Web private constructor(private val context: Context) : Loop.Host {
         attempt { Sharing.get(context).switchOff() } // at once, the rest can take a while
         attempt { Calls.get(context).switchOff() }
         loop.alone {
-            attempt { Sharing.get(context).forget() } // not before: the loop may just have noted something
+            forgetSharing() // not before: the loop may just have noted something
             store.clear()
         }
         WorkManager.getInstance(context).cancelUniqueWork(HOURLY)
+    }
+
+    private fun forgetSharing() {
+        attempt { Sharing.get(context).forget() }
+        attempt { SimChoice.get(context).forget() }
     }
 
     fun status() = ServerStatus(
         paired = settings.pairing != null, rejected = settings.rejected, quietUntil = settings.quietUntil,
         connected = loop.connected, problem = loop.problem, counts = store.counts(),
     )
+
+    /** The server does. What it has said last is some minutes old at most. */
+    val answers: Boolean get() = loop.connected
 
     // ---- the service. Both on the main thread.
 
@@ -193,6 +201,7 @@ class Web private constructor(private val context: Context) : Loop.Host {
 
     override fun share(wish: ShareWish?) {
         attempt { Sharing.get(context).take(wish) }
+        attempt { SimChoice.get(context).take(wish?.choose) }
     }
 
     /** The first way that has worked marks an SMS as read; [MarkRead] knows if Telegram was faster. */

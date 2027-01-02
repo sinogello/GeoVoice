@@ -104,7 +104,7 @@ open class FakeWay : Way {
     }
 }
 
-class FakeMobile : FakeWay(), Mobile {
+class FakeMobile(@Volatile override var sim: Int? = null) : FakeWay(), Mobile {
     @Volatile override var roaming = false
     @Volatile override var suspended = false
     @Volatile override var nat64: ByteArray? = null
@@ -141,6 +141,7 @@ class FakePhone : Phone {
     @Volatile var mobile: FakeMobile? = null
     @Volatile var onRequest: () -> Unit = {}
     @Volatile var off = false
+    @Volatile var sim = 3
     @Volatile var awake = false
     val awakes = AtomicLong()
     @Volatile private var ahead = 0L
@@ -152,7 +153,7 @@ class FakePhone : Phone {
         mobile?.let(changed)
         return Request(changed).also(requests::add)
     }
-    override fun sim() = 3
+    override fun sim() = sim
     override fun stayAwake(on: Boolean) {
         awake = on
         if (on) awakes += 1

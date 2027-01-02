@@ -167,13 +167,46 @@ export function noShareText(word) {
   return `${what}。${todo}`;
 }
 
+// Why the mobile data does not go through another number now. With the last ones the phone has tried it.
+const NO_DIALLER = '手机上的拨号程序没有运行，换号码要靠它。', AT_ITS_PLACE = `${NO_DIALLER}请在这台手机上打开“通信中转”，按“打电话”那一栏的提示做。`;
+const BACK = '手机已经换回原来的号码。';
+const NO_CHOICE = {
+  old: '要在这里换上网的号码，请先把手机上的“通信中转”更新到 3.5 或更高版本。',
+  off: '这台手机上的“共享流量”已经关掉了。请先在手机的“通信中转”里打开，再换。',
+  offline: noShareText('offline'),
+  no_sim: '手机里现在没有这张卡，或者它停用了。请在手机的系统设置里看看。',
+  no_mobile: '手机的移动数据关着，或者开着飞行模式。请先在这台手机上打开移动数据，再换。',
+  roaming: '这张卡正在漫游，流量可能很贵，所以没有换。要换的话，请先在这台手机的“通信中转”里打开“漫游时也共享”。',
+  no_roaming: '这张卡正在漫游，手机的系统设置不许它漫游时用流量。要用的话，请在系统设置里给这张卡打开“数据漫游”。',
+  in_call: '手机正在打电话。请等打完再换。',
+  denied: '手机的系统不让换。请直接在手机的系统设置里换，几分钟后这里会跟着变。',
+  calls_off: '要先在这台手机的“通信中转”里开启“打电话”，才能在网页上换号码。',
+  calls_wifi: `${NO_DIALLER}请让手机连上一次 Wi-Fi：重启以后，要有 Wi-Fi 它才能启动。`,
+  calls_debugging: AT_ITS_PLACE,
+  calls_pair: AT_ITS_PLACE,
+  calls_failed: `${NO_DIALLER}请过几分钟再试；还是不行，就在这台手机上打开“通信中转”，看“打电话”那一栏。`,
+  no_signal: `拿不到这个号码的移动网络。${BACK}可能没有信号，或者这张卡不能上网。`,
+  blocked: `用这个号码上不了网。${BACK}请看看这张卡有没有欠费、流量有没有用完。`,
+  vpn: `手机上的 VPN 挡住了，看不出这个号码能不能上网。${BACK}请先在手机上关掉 VPN，再换。`,
+  crashed: `“通信中转”在换的时候出错了。${BACK}请再试一次。`,
+};
+export const noChoiceText = word => (Object.hasOwn(NO_CHOICE, word) ? NO_CHOICE[word] : '手机没有说明原因。请直接在手机的系统设置里换。');
+
+/** What has come of choosing the number `name`. Once it has worked that shows anyway, and a failure is worth a word only on the same day. */
+export function choiceText({ state, why, at }, name, now = Date.now()) {
+  if (state === 'done') return now - at < 60_000 ? `换好了，现在用的是 ${name} 的流量。` : '';
+  if (state !== 'failed' || day(at, now) !== '今天') return '';
+  return why === 'no_answer' ? `${clock(at)} 不知道有没有换成 ${name}：手机没有回应。等它连上，这里会显示它用的是哪个号码。一直连不上的话，请让它连上 Wi-Fi。` : `${clock(at)} 没有换成 ${name}：${noChoiceText(why)}`;
+}
+
 /**
  * How it is with the mobile data of a phone: [a word for it, the colour of the dot, what stands beside that, what to do].
  * The colours are those of `.status`: `off` is red, something is wrong, and `idle` is grey.
  */
 export function shareState({ online, seenAt, share }) {
-  const { on, paused, state, why } = share, month = share.usedMonth >= share.month, today = share.usedDay >= share.day;
-  const word = on == null ? 'old' : !on ? 'off' : paused ? 'paused' : month || today ? 'used_up' : !online ? 'offline' : state;
+  const { on, paused, state, why, choice } = share, month = share.usedMonth >= share.month, today = share.usedDay >= share.day;
+  const word = on == null ? 'old' : !on ? 'off' : choice?.state === 'going' ? 'choosing' : paused ? 'paused' : month || today ? 'used_up' : !online ? 'offline' : state;
+  if (word === 'choosing') return [word, 'wait', '正在换号码…', ''];   // without Wi-Fi the phone is away for a moment, and that is how it has to be
   const [what, todo] = noShare(word === 'failed' ? why : word);
   if (word === 'off' && !online) return [word, 'idle', what, `手机现在不在线。等它连上以后，${todo}`];   // the app has the switch only once it knows that this server offers it
   if (['old', 'off', 'paused'].includes(word)) return [word, 'idle', what, todo];
@@ -187,7 +220,7 @@ export function shareState({ online, seenAt, share }) {
 
 // In a word, for the list of settings. There can be several phones, so the one to know about comes first, with a number if it is not all of them.
 const TROUBLE = { failed: '用不了', offline: '手机不在线', used_up: '用到上限了' };
-const IN_A_WORD = { ...TROUBLE, starting: '正在启动', ready: '正在使用', idle: '待命', paused: '已暂停', off: '没有打开', old: '没有打开' };
+const IN_A_WORD = { ...TROUBLE, choosing: '正在换号码', starting: '正在启动', ready: '正在使用', idle: '待命', paused: '已暂停', off: '没有打开', old: '没有打开' };
 export function shareWord(phones) {
   const words = phones.map(phone => shareState(phone)[0]), first = Object.keys(IN_A_WORD).find(word => words.includes(word));
   const count = words.filter(word => word === first).length;

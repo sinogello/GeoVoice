@@ -6,6 +6,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.TelephonyNetworkSpecifier
 import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
@@ -99,6 +100,7 @@ class MobileNetwork(private val context: Context, private val connectivity: Conn
         @Volatile var capabilities: NetworkCapabilities? = null
         @Volatile var link: LinkProperties? = null
 
+        override val sim get() = (capabilities?.networkSpecifier as? TelephonyNetworkSpecifier)?.subscriptionId
         override val roaming get() = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) != true
         override val suspended get() = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED) == false
         override val nat64 get() = link?.nat64Prefix?.rawAddress?.copyOf(12)

@@ -27,9 +27,10 @@ interface App {
  * as long as an app needs to start, so all but the first are on a thread of their own, one after the other.
  * [quit] ends this program. The codes are explained at [Daemon].
  * [restart] lets it start again, but not while there is a call. Called every second until it has happened.
+ * [gone]: the app's process has ended, and with it all that it was about to do.
  */
 class Contact(
-    private val app: App, private val now: () -> Long, private val quit: (Int, String) -> Nothing, private val restart: () -> Unit,
+    private val app: App, private val now: () -> Long, private val quit: (Int, String) -> Nothing, private val restart: () -> Unit, private val gone: () -> Unit,
     private val patienceMs: Long = 30_000,      // Android itself waits 20 s for an app to start
 ) {
     private val news = Semaphore(0)
@@ -59,6 +60,7 @@ class Contact(
     fun look(news: Boolean) {
         if (helloAt == null && !app.alive()) {
             Log.line("通信中转退出了，稍后再找它")
+            gone()
             later()
         }
         if (news || helloAt.let { it != null && now() >= it }) hello()

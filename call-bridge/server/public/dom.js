@@ -61,8 +61,8 @@ export function warn(element, text) {
   if (text) element.scrollIntoView({ block: 'nearest' });
 }
 
-/** The button asks first and acts on a second tap within 4 s. `asking(on)` can show what it is about. Returns what takes the question back. */
-export function twice(element, question, act, asking = () => {}) {
+/** The button asks first and acts on a second tap within so many `ms`. `asking(on)` can show what it is about. Returns what takes the question back. */
+export function twice(element, question, act, asking = () => {}, ms = 4000) {
   const face = [...element.childNodes], label = element.ariaLabel;
   let timer = 0, since = 0;
   const reset = () => {
@@ -80,7 +80,7 @@ export function twice(element, question, act, asking = () => {}) {
       return act();
     }
     since = Date.now();
-    timer = setTimeout(reset, 4000);
+    timer = setTimeout(reset, ms);
     element.classList.add('sure');
     element.ariaLabel = null;
     element.textContent = question;

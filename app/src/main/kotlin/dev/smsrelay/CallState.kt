@@ -2,8 +2,13 @@ package dev.smsrelay
 
 /** How it is with calls on this phone, for the screen and for the server. */
 sealed interface CallState {
+    /** Why the call program does not run, for the server: `problems` in PROTOCOL.md. Null: it does, or is just being started. */
+    val word: String? get() = null
+
     /** The owner has not switched them on. */
-    data object Off : CallState
+    data object Off : CallState {
+        override val word get() = "calls_off"
+    }
 
     data object Starting : CallState
 
@@ -17,7 +22,9 @@ sealed interface CallState {
     data object Asking : CallState
 
     /** It does not run, and [detail] is what there is to say about that besides [trouble]. */
-    data class Down(val trouble: Trouble, val detail: String? = null) : CallState
+    data class Down(val trouble: Trouble, val detail: String? = null) : CallState {
+        override val word get() = trouble.word
+    }
 }
 
 /** Why the call program could not be started. [word] tells it to the server: `problems` in PROTOCOL.md. */

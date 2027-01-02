@@ -96,7 +96,7 @@ test('what the page shows is what the phone has last said', async t => {
   const { relay, page, app, id, share, server } = await openShared(t);
   const first = {
     on: true, roaming: false, paused: false, state: 'idle', why: null, address: '', wifi: '', via: null, sim: null, udp: true,
-    day: 2 * GB, month: 20 * GB, usedDay: 0, usedMonth: 0, failed: null, clients: [],
+    day: 2 * GB, month: 20 * GB, usedDay: 0, usedMonth: 0, failed: null, clients: [], chooses: false, choice: null,
   };
   assert.deepEqual(app.device.share, first);
   const said = { roaming: true, state: 'ready', address: '198.51.100.7', sim: 2 };

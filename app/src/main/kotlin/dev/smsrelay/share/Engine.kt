@@ -65,6 +65,7 @@ class Engine(
     private var asked = 0L
     private var missed = 0 // so many sites in a row could not be had
     private var address = ""
+    private var addressSim = -1 // whose address that is
     private var sim = -1
 
     private var reached = false // the relay, with this order
@@ -284,6 +285,7 @@ class Engine(
             problem == null -> {
                 proven = true
                 address = answer.getOrThrow()
+                addressSim = mobile?.sim ?: sim // need not be the same: the network of one SIM can outlive the change to the other for a moment
                 admit(mobile)
             }
             state == IDLE -> Unit
@@ -364,7 +366,7 @@ class Engine(
 
     /** What is new about the state at once, the rest once a second. */
     private fun tell(all: Boolean) {
-        val now = Report(number, state, why, address, sim, 0, pool.busy)
+        val now = Report(number, state, why, if (addressSim == sim) address else "", sim, 0, pool.busy)
         val last = told
         val urgent = last == null || now.open != last.open || now.state != last.state || now.why != last.why
         if (!urgent && !(all && (now != last || used.get() > 0))) return

@@ -26,6 +26,7 @@ class ContactTest {
     private var answer: () -> Orders? = { orders }
     private val hellos = mutableListOf<Long>()
     private var restarts = 0
+    private var ended = 0       // so often it was told that the app has ended
     private val log = ByteArrayOutputStream()
 
     private val app = object : App {
@@ -37,7 +38,7 @@ class ContactTest {
         }
         override fun alive() = this@ContactTest.alive
     }
-    private val contact = Contact(app, { time }, { code, why -> Log.line(why); throw Quit(code) }, { restarts++ }, patienceMs = 100)
+    private val contact = Contact(app, { time }, { code, why -> Log.line(why); throw Quit(code) }, { restarts++ }, { ended++ }, patienceMs = 100)
 
     @Before fun catchLog() { Log.out = PrintStream(log, true) }
     @After fun releaseLog() {
@@ -96,13 +97,19 @@ class ContactTest {
 
     @Test fun `looks for an app that has ended, at longer and longer intervals`() {
         meet()
+        run(5)
+        assertEquals(0, ended)
         alive = false
+        run(1)
+        assertEquals("what it was about to do does not come any more", 1, ended)
         answer = { throw IOException() }
-        assertEquals(listOf(11L, 71L, 671L, 1271L), hellosIn(1_800))
+        assertEquals(listOf(10L, 70L, 670L, 1270L), hellosIn(1_800))
         answer = { orders }
-        assertEquals("until it answers", listOf(71L), hellosIn(1_800))
+        assertEquals("until it answers", listOf(70L), hellosIn(1_800))
+        assertEquals("once is enough", 1, ended)
         alive = false
         assertEquals("and then from the beginning", listOf(11L), hellosIn(1_800))
+        assertEquals(2, ended)
         assertEquals(0, restarts)
     }
 

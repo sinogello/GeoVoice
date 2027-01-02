@@ -1,5 +1,6 @@
 package dev.smsrelay
 
+import android.net.Network
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -18,15 +19,18 @@ data class Pairing(val address: String, val token: String)
 class Answer(val send: List<Item>, val telegram: Boolean?, val share: ShareWish?)
 
 /** `share` in an answer, see "Waking the phone" in PROTOCOL.md. [open]: 0 if there is none. [added]: whom the owner has to hear of. */
-data class ShareWish(val open: Long = 0, val key: String = "", val added: List<Client> = emptyList())
+data class ShareWish(val open: Long = 0, val key: String = "", val added: List<Client> = emptyList(), val choose: Choice? = null)
 
 /** A device that may go online through this phone. */
 data class Client(val id: Long, val name: String)
 
 class ServerException(val code: Int) : IOException("HTTP $code")
 
-/** One request to the owner's server, see "Between app and server" in PROTOCOL.md. Another thread can cut it. */
-class ServerApi(private val address: String, private val token: String? = null) {
+/**
+ * One request to the owner's server, see "Between app and server" in PROTOCOL.md. Another thread can cut it. [network]: the one it has to go through, or it fails.
+ * Null: whichever the phone uses.
+ */
+class ServerApi(private val address: String, private val token: String? = null, private val network: Network? = null) {
 
     @Volatile private var wasCut = false
     @Volatile private var connection: HttpURLConnection? = null
@@ -78,6 +82,7 @@ class ServerApi(private val address: String, private val token: String? = null) 
         return ShareWish(
             number(share, "open"), share.opt("key") as? String ?: "",
             (0 until added.length()).mapNotNull(added::optJSONObject).map { Client(number(it, "id"), it.opt("name") as? String ?: "") },
+            (share.opt("choose") as? JSONObject)?.let { Choice(number(it, "id"), it.optInt("sub", -1)) },
         )
     }
 
@@ -90,7 +95,8 @@ class ServerApi(private val address: String, private val token: String? = null) 
     /** Without a [body] the token stays here. */
     private fun ask(path: String, body: JSONObject?, wait: Int, onWaiting: () -> Unit): String {
         val bytes = body?.toString()?.toByteArray()
-        val conn = URL(address + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        val url = URL(address + path)
+        val conn = (if (network == null) url.openConnection(Proxy.NO_PROXY) else network.openConnection(url, Proxy.NO_PROXY)) as HttpURLConnection
         connection = conn
         try {
             conn.connectTimeout = 15_000

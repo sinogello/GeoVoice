@@ -321,7 +321,7 @@ export function openStore(file) {
       meet: sql(`INSERT INTO line (device_id, sub, slot, carrier, name, number, country, active) SELECT ?2, ?3, ?4, '', '', '', '', 0 WHERE ${ROOM}
         ON CONFLICT DO NOTHING`),
       lineOf: sql('SELECT id, country FROM line WHERE device_id = ? AND sub = ?'),
-      line: sql(`SELECT line.id, line.country, device.id AS device, device.can_send AS canSend FROM line JOIN device ON device.id = line.device_id
+      line: sql(`SELECT line.id, line.sub, line.country, device.id AS device, device.can_send AS canSend FROM line JOIN device ON device.id = line.device_id
         WHERE line.id = ? AND line.active = 1 AND device.secret IS NOT NULL AND device.user = ${user}`),
       receive: sql(`INSERT INTO message (id, device_id, line_id, dir, thread, address, text, at, sent_at, stored_at, parts, user)
         VALUES (?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, 0, ${user}) ON CONFLICT (id) DO NOTHING RETURNING ${MESSAGE}`),

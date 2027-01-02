@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.telephony.SubscriptionManager
 import dev.smsrelay.share.IShare
 import dev.smsrelay.share.IShareListener
 import dev.smsrelay.share.Order
@@ -61,6 +62,9 @@ class Sharing(private val kept: Kept, private val phone: Phone) {
         /** Milliseconds, also while the phone sleeps. */
         fun now(): Long
         fun today(): String
+
+        /** The subscription id of the SIM for mobile data. Below 0: there is none. */
+        fun sim(): Int
 
         /** Starts `:share`, and from then on says what it reports and when it is gone. Null: Android does not start it. */
         fun bind(reported: (Link, Report) -> Unit, gone: (Link) -> Unit): Link?
@@ -151,8 +155,11 @@ class Sharing(private val kept: Kept, private val phone: Phone) {
 
     /** `phone.share` in PROTOCOL.md. */
     fun json(): JSONObject = latest.let {
+        // Android can take another one for a while, and only `:share` knows that. But as soon as it is not at work, what it has said can be out of date.
+        val sim = if (it.state == ShareState.READY && it.sim >= 0) it.sim else phone.sim()
+        val address = if (it.sim == sim) it.address else "" // that was the one of the other SIM
         JSONObject().put("on", kept.sharing).put("roaming", kept.shareRoaming).put("state", it.state.word).put("why", it.why?.word ?: JSONObject.NULL)
-            .put("opened", it.open).put("told", kept.shareTold).put("address", it.address).put("sim", if (it.sim >= 0) it.sim else JSONObject.NULL)
+            .put("opened", it.open).put("told", kept.shareTold).put("address", address).put("sim", if (sim >= 0) sim else JSONObject.NULL)
             .put("udp", true)
     }
 
@@ -309,6 +316,7 @@ class Sharing(private val kept: Kept, private val phone: Phone) {
 
         override fun now() = SystemClock.elapsedRealtime()
         override fun today() = LocalDate.now().toString()
+        override fun sim() = SubscriptionManager.getDefaultDataSubscriptionId()
         override fun bind(reported: (Link, Report) -> Unit, gone: (Link) -> Unit) = Binding(context, main, reported, gone).takeIf { it.begin() }
         override fun stayAwake(ms: Long) = if (ms > 0) awake.acquire(ms) else awake.release()
         override fun later(ms: Long, block: () -> Unit) {

@@ -28,6 +28,7 @@ object Daemon {
     @Volatile private var context: ShellContext? = null
     private val phone = PhoneCall { context }
     private lateinit var contact: Contact
+    private lateinit var sims: SimSwitch
     @Volatile private var signaling: Signaling? = null
     @Volatile private var bridge: Bridge? = null
     // Kept here so that they are never collected, which would release them.
@@ -55,8 +56,14 @@ object Daemon {
         if (context.audio.mode == AudioManager.MODE_NORMAL) context.putBack(null, silenced = true)
 
         context.onSystemDeath { die("手机的系统重新启动了") }
+        // A call from the page counts as long as Android does not know of it yet too: before it is dialled, and for a moment after that.
+        val dataPhone = object : DataPhone by context {
+            override fun inCall() = limits.running && limits.line.let { it == null || !it.seen && now() - it.dialedAt < Line.APPEAR_MS } || context.inCall()
+        }
+        sims = SimSwitch(dataPhone, File(Link.DIR, "data-sim"), later = { ms, task -> executor.schedule(safely(task), ms, TimeUnit.MILLISECONDS) })
+        sims.recover()
         val apk = System.getenv("CLASSPATH").orEmpty().substringBefore(':')
-        contact = Contact(InstalledApp(context, appId, program), now, ::quit, ::restart)
+        contact = Contact(InstalledApp(context, appId, program), now, ::quit, ::restart, gone = { sims.end(keep = false) })
         val orders = contact.meet(apk)
         journal.end()       // not before: from now on the server can be told
         val url = try { Signaling.url(orders.address) } catch (e: IllegalArgumentException) {
@@ -103,6 +110,9 @@ object Daemon {
         override fun closeQuestion() {
             try { context?.closeSystemDialogs() } catch (e: Exception) { Log.line("关不掉手机的询问：$e") }
         }
+        // Stricter than on the way back: that must not wait for a call which only this program still believes in.
+        override fun useSim(sub: Int, seconds: Int) = if (busy()) SimSwitch.IN_CALL else sims.use(sub, seconds * 1_000L)
+        override fun endSim(keep: Boolean) = sims.end(keep)
     }
 
     /** Unless there is a call, or a guard that still hangs up. On the executor, so that none can begin in between. */
@@ -115,6 +125,7 @@ object Daemon {
 
     /** From any thread. If there is a call the guard hangs up. */
     private fun quit(code: Int, why: String): Nothing {
+        if (::sims.isInitialized) sims.leave()
         Log.line(why)
         exitProcess(code)
     }

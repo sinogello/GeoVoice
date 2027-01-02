@@ -25,7 +25,8 @@ object PhoneInfo {
             .put("problems", JSONArray(problems(context)))
             .put("telegram", Settings(context).telegramOn ?: JSONObject.NULL)
             .put("lines", if (lines == null) JSONObject.NULL else JSONArray(lines.map(::line)))
-            .put("share", Web.attempt { Sharing.get(context).json() }) // without it this is a phone that cannot share, and the rest goes on
+            // Without it this is a phone that cannot share, and the rest goes on.
+            .put("share", Web.attempt { Sharing.get(context).json().put("chosen", SimChoice.get(context).json()) })
     }
 
     private fun line(line: Line) = JSONObject().put("sub", line.sub).put("slot", line.slot).put("carrier", line.carrier)
@@ -42,11 +43,7 @@ object PhoneInfo {
             "otp".takeIf { getsAllCodes(context) == false },
             "telegram".takeIf { settings.telegramOn == true && ForwardLog.failing(ForwardLog.entries(context), now) },
             "crashed".takeIf { now - settings.crashedAt in 0 until 24 * 3_600_000L },
-            when (val calls = Calls.get(context).state) {
-                CallState.Off -> "calls_off"
-                is CallState.Down -> calls.trouble.word
-                CallState.Starting, CallState.Asking, is CallState.Running -> null
-            },
+            Calls.get(context).state.word,
         )
     }
 

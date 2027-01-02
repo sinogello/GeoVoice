@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The phone's side of wireless debugging. The real adb of the platform tools pairs with it, connects to it and runs commands on it, when it
@@ -13,7 +14,7 @@ import java.nio.ByteOrder
  */
 class FakeAdbd(private val endsInTheMiddle: Boolean = false, private val run: (String) -> String = { "" }) {
     /** What has come, in order. */
-    val seen = ArrayList<String>()
+    val seen = CopyOnWriteArrayList<String>()
 
     /** Returns the public key of whoever has paired. */
     fun pair(input: InputStream, output: OutputStream, exported: ByteArray, code: String): String {

@@ -187,10 +187,10 @@ bash deploy/ticket.sh
 4. 把 APK 也下载到电脑上，在解压出来的文件夹里运行下面的命令，文件的位置和名字换成你自己的。显示 `Success` 就装好了。
 
    ```bash
-   ./adb install ~/Downloads/GeoVoice-3.4.apk
+   ./adb install ~/Downloads/GeoVoice-3.5.apk
    ```
 
-   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.4.apk`。
+   在 Windows 上，这一步不要在 WSL 里做，它看不到数据线上的手机。在解压出来的文件夹里打开 PowerShell，运行 `.\adb install $HOME\Downloads\GeoVoice-3.5.apk`。
 
 5. 装好以后，把「USB 调试」关掉。以后开启打电话时，App 会自己打开它。
 
@@ -409,7 +409,7 @@ bash deploy/ticket.sh
 装着 Android SDK 的话，可以这样核对下载来的文件。`apksigner` 在 SDK 的 `build-tools` 文件夹里，版本号换成你装的：
 
 ```bash
-~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.4.apk
+~/Library/Android/sdk/build-tools/36.1.0/apksigner verify --print-certs ~/Downloads/GeoVoice-3.5.apk
 ```
 
 看「certificate SHA-256 digest」那一行。它用的是小写字母，也没有冒号，其余和上面一样就对了。不一样的不要装。

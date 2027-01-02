@@ -1,7 +1,7 @@
 // What the page says about the mobile data that a phone shares.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limitOf, noShareText, notOpened, shareState, shareWord, sizeText, testedText } from '../public/smstext.js';
+import { choiceText, limitOf, noChoiceText, noShareText, notOpened, shareState, shareWord, sizeText, testedText } from '../public/smstext.js';
 
 const GB = 1e9;
 const phone = (share = {}, online = true, seenAt = null) => ({
@@ -59,6 +59,37 @@ test('several phones: the one to know about', () => {
   assert.equal(word(phone(), failed, phone({}, false), failed), '2 台用不了');
   assert.equal(word(failed), '用不了');
   assert.equal(word(phone({}, false), phone({}, false)), '手机不在线');
+});
+
+test('while another number is being tried out that is all there is to say', () => {
+  const choosing = phone({ choice: { line: 1, state: 'going', why: null, at: 1 }, state: 'failed', why: 'no_signal', paused: true, usedDay: 3 * GB }, false);
+  assert.deepEqual(shareState(choosing), ['choosing', 'wait', '正在换号码…', '']);
+  assert.equal(shareWord([choosing, phone({ state: 'ready' })]), '正在换号码');
+  assert.equal(shareWord([choosing, phone({}, false)]), '1 台手机不在线');
+  for (const state of ['done', 'failed']) assert.equal(shareState(phone({ choice: { line: 1, state, why: null, at: 1 } }))[0], 'idle');
+  assert.equal(shareState(phone({ choice: { line: 1, state: 'going', why: null, at: 1 }, on: false }))[0], 'off', 'it has been switched off in the meantime');
+});
+
+test('why the number has not been changed: every reason of the contract has words that fit', () => {
+  const before = ['old', 'off', 'offline', 'no_sim', 'no_mobile', 'roaming', 'no_roaming', 'in_call', 'denied', 'calls_off', 'calls_wifi', 'calls_debugging', 'calls_failed'];
+  const after = ['no_signal', 'blocked', 'vpn', 'crashed'], words = [...before, ...after], texts = words.map(noChoiceText);   // after it has been tried
+  assert.equal(new Set(texts).size, words.length);
+  for (const [i, text] of texts.entries()) {
+    assert.match(text.replaceAll('Wi-Fi', ''), /^[^a-z_]+。$/, words[i]);
+    assert.equal(text.includes('已经换回原来的号码'), after.includes(words[i]), words[i]);
+  }
+  assert.equal(noChoiceText('calls_pair'), noChoiceText('calls_debugging'));
+  for (const word of ['later', 'toString', null]) assert.equal(noChoiceText(word), '手机没有说明原因。请直接在手机的系统设置里换。');
+});
+
+test('what has come of it: a while if it has worked, and the rest of the day if not', () => {
+  const now = Date.now(), name = '+852\u00a06000\u00a00000', midnight = new Date().setHours(0, 0, 0, 0);
+  assert.equal(choiceText({ state: 'done', why: null, at: now - 1000 }, name), `换好了，现在用的是 ${name} 的流量。`);
+  assert.equal(choiceText({ state: 'done', why: null, at: now - 61_000 }, name), '');
+  assert.match(choiceText({ state: 'failed', why: 'blocked', at: now }, name), /^\d\d:\d\d 没有换成 \+852\u00a06000\u00a00000：用这个号码上不了网。手机已经换回/);
+  assert.match(choiceText({ state: 'failed', why: 'no_answer', at: now }, name), /^\d\d:\d\d 不知道有没有换成 \+852\u00a06000\u00a00000：手机没有回应。.*请让它连上 Wi-Fi。$/, 'nobody knows that it has failed');
+  assert.equal(choiceText({ state: 'failed', why: 'blocked', at: midnight - 1 }, name), '');
+  assert.equal(choiceText({ state: 'going', why: null, at: now }, name), '');
 });
 
 test('the last site that a device did not get to: only today, and also if the device is gone', () => {

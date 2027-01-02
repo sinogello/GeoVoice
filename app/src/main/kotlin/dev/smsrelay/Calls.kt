@@ -76,6 +76,14 @@ class Calls private constructor(private val context: Context) : CallStarter.Host
     val busy: Boolean
         get() = try { program?.busy() == true } catch (_: RemoteException) { false }
 
+    // ---- what only the shell may do, for [SimChoice]
+
+    /** See IProgram.useSim. Null: the program does not run. */
+    fun useSim(sim: Int, seconds: Int): Int? = Web.attempt { program?.useSim(sim, seconds) }
+
+    /** See IProgram.endSim. */
+    fun endSim(keep: Boolean) = Web.attempt { program?.endSim(keep) } == true
+
     // ---- what the owner does
 
     /**

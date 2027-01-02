@@ -25,6 +25,8 @@ interface Way {
 
 /** The mobile network that Android has given us. When it gives us another one, that is another object. */
 interface Mobile : Way {
+    /** The subscription id of the SIM that it belongs to. Null: Android does not say. */
+    val sim: Int?
     val roaming: Boolean
 
     /** It is there, but for the time being nothing goes through it: there is no signal, or a call with which the SIM can have no data. */

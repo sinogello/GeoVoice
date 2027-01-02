@@ -57,6 +57,7 @@ class SharingTest {
         var tells = 0
         var shows = 0
         var day = "2027-01-01"
+        var sim = 2
         var time = 1_000_000L
         var onTell: () -> Unit = {}
         var onAnnounce: () -> Unit = {}
@@ -64,6 +65,7 @@ class SharingTest {
 
         override fun now() = time
         override fun today() = day
+        override fun sim() = sim
         override fun bind(reported: (Sharing.Link, Report) -> Unit, gone: (Sharing.Link) -> Unit) =
             if (starts) Share(reported, gone).also { shares += it } else null
         override fun stayAwake(ms: Long) { awakeUntil = time + ms }
@@ -118,13 +120,23 @@ class SharingTest {
         fun assertHears(vararg values: Any) =
             assertEquals(listOf("on", "roaming", "state", "why", "opened", "told", "address", "sim").zip(values).toMap() + ("udp" to true), sharing.json().asMap())
         val none = JSONObject.NULL
-        assertHears(true, false, "idle", none, 0L, 0L, "", none)
+        assertHears(true, false, "idle", none, 0L, 0L, "", 2)
         kept.shareRoaming = true
         kept.shareTold = 7
         ready()
         assertHears(true, true, "ready", none, 5L, 7L, "198.51.100.7", 2)
-        phone.share.says(FAILED, ShareTrouble.NO_SIGNAL)
-        assertHears(true, true, "failed", "no_signal", 5L, 7L, "", none)
+        phone.share.says(READY, sim = 5)
+        assertEquals("for a while Android can take another one than the owner has chosen", 5, said("sim"))
+        phone.share.says(FAILED, ShareTrouble.NO_SIGNAL, address = "198.51.100.9", sim = 5)
+        assertHears(true, true, "failed", "no_signal", 5L, 7L, "", 2)
+        phone.sim = 5
+        assertHears(true, true, "failed", "no_signal", 5L, 7L, "198.51.100.9", 5)
+        phone.share.says(IDLE, address = "198.51.100.9", sim = 5)
+        assertEquals("198.51.100.9", said("address"))
+        phone.sim = 2
+        assertEquals("the address of one SIM never goes with another one", "", said("address"))
+        phone.sim = -1 // there is none for mobile data
+        assertEquals(none, said("sim"))
         kept.sharing = false
         assertEquals(false, said("on"))
     }

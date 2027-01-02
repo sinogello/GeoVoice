@@ -79,6 +79,10 @@ class ServerApiTest {
             """, "share":{"open":null,"key":null,"added":null}""" to ShareWish(),
             """, "share":{"open":"5","key":5,"added":{}}""" to ShareWish(),
             """, "share":{"open":5,"added":[7,null,"x",{},{"id":"8"},{"id":9,"name":null}]}""" to ShareWish(5, "", listOf(nobody, nobody, Client(9, ""))),
+            """, "share":{"choose":{"id":1800000000123,"sub":5}}""" to ShareWish(choose = Choice(1_800_000_000_123, 5)),
+            """, "share":{"choose":null}""" to ShareWish(),
+            """, "share":{"choose":5}""" to ShareWish(),
+            """, "share":{"choose":{"id":"7","sub":null}}""" to ShareWish(choose = Choice(0, -1)), // no id is as low as that, so this is never carried out
         )
         for ((said, wish) in wishes) with(MockResponse().setBody("""{"send":[]$said}""")) { _, address ->
             assertEquals(said, wish, ServerApi(address, "id.secret").sync(0, JSONObject(), emptyList()) {}.share)

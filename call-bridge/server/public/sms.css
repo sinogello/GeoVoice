@@ -192,6 +192,8 @@ header:has(.sure) #callPeer { display: none; }   /* room for the number the ques
 #phoneList > li > .plain { margin-left: -4px; }
 
 #shareList { overflow-wrap: anywhere; }   /* an IPv6 address is longer than a line */
+.sims > div { display: grid; justify-items: start; margin-left: -4px; }
+.sims .plain { text-align: left; white-space: normal; }   /* without a number it has the name of the carrier in it, and that can be long */
 .used { margin: 10px 0; font-variant-numeric: tabular-nums; }
 .used div { height: 8px; margin: 3px 0 8px; border-radius: 4px; background: var(--press); overflow: hidden; }
 .used i { display: block; height: 100%; background: var(--tint); }

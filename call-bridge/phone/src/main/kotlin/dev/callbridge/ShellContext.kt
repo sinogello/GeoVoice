@@ -18,6 +18,7 @@ import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import java.lang.reflect.InvocationTargetException
 
 private const val SHELL = "com.android.shell"
@@ -27,15 +28,14 @@ private const val SHELL = "com.android.shell"
  * is open to this process.
  */
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi")
-class ShellContext private constructor(system: Context) : ContextWrapper(system) {
+class ShellContext private constructor(system: Context) : ContextWrapper(system), DataPhone {
     // Made for this context, because the ones that the system hands out would speak in its own name.
     val audio by lazy { make(AudioManager::class.java) }
     private val telecom by lazy { make(TelecomManager::class.java) }
-    private val subscriptions by lazy {
-        // It finds no service without this. Here and not in [create], because the guard and the start of the daemon can do without it.
-        Class.forName("android.app.ActivityThread").getDeclaredMethod("initializeMainlineModules").invoke(null)
-        make(SubscriptionManager::class.java)
-    }
+    // These two find no service without this. Here and not in [create], because the guard can do without it.
+    private val modules by lazy { Class.forName("android.app.ActivityThread").getDeclaredMethod("initializeMainlineModules").invoke(null) }
+    private val subscriptions by lazy { modules.let { make(SubscriptionManager::class.java) } }
+    private val telephony by lazy { modules.let { make(TelephonyManager::class.java) } }
 
     private fun <T> make(type: Class<T>): T = type.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(this)
 
@@ -47,7 +47,7 @@ class ShellContext private constructor(system: Context) : ContextWrapper(system)
 
     /** Any call, even one that only rings. A call that is over does not count, although its end tone may still be playing. */
     @SuppressLint("MissingPermission")
-    fun inCall() = try { telecom.isInCall } catch (e: RuntimeException) { false }
+    override fun inCall() = try { telecom.isInCall } catch (e: RuntimeException) { false }
 
     @Volatile private var redirected = false
 
@@ -123,6 +123,24 @@ class ShellContext private constructor(system: Context) : ContextWrapper(system)
     /** For the calls that ring now, not for later ones. */
     @SuppressLint("MissingPermission")
     fun silenceRinger() = telecom.silenceRinger()
+
+    /** Every SIM counts here, also one that cannot make calls. */
+    @SuppressLint("MissingPermission")
+    override fun activeSims() = checkNotNull(subscriptions.activeSubscriptionInfoList).map { it.subscriptionId }
+
+    override fun dataSim() = modules.let { SubscriptionManager.getDefaultDataSubscriptionId() }
+
+    @SuppressLint("MissingPermission")
+    override fun dataOn(sim: Int) = telephony.createForSubscriptionId(sim).isDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER)
+
+    /** Both, and in this order: with the first one Android switches the data of all other SIMs off, and that of the new one not on. */
+    @SuppressLint("MissingPermission")
+    override fun useForData(sim: Int) {
+        SubscriptionManager::class.java.getMethod("setDefaultDataSubId", Int::class.javaPrimitiveType).invoke(subscriptions, sim)
+        telephony.createForSubscriptionId(sim).setDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER, true)
+        // Which one its owner last switched data on for. Some systems go back to that at the next restart, and then it is off for both.
+        Shell.run("settings", "delete", "global", "user_preferred_data_sub", timeoutMs = 1_000)
+    }
 
     private val activities by lazy { Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null) as IInterface }
 

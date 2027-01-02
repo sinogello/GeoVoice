@@ -596,7 +596,7 @@ class EngineTest {
     fun `sites that cannot be had while the mobile network is fine`() {
         val lines = ready()
         for (line in lines.take(3)) line.miss()
-        eventually(0) { phone.last!!.busy }
+        Thread.sleep(2 * SECOND) // the third one counts as well by now
         assertEquals("it has just been proven", 1, asked())
         pass(60)
         lines[3].visit()
@@ -737,6 +737,45 @@ class EngineTest {
         eventually("198.51.100.9") { phone.last!!.address }
         assertEquals(listOf("bind", "find localhost", "connect 127.0.0.1", "bind", "find site.example.com", "connect 11.0.0.1", "compare"), next.steps)
         phone.was("1 starting", "1 ready")
+        next.sockets.forEach { mobile.sockets += it }
+    }
+
+    @Test
+    fun `another SIM has another address, also as long as nobody knows it`() {
+        ready()
+        eventually("198.51.100.7" to 3) { phone.last!!.run { address to sim } }
+        phone.sim = 4
+        eventually("" to 4) { phone.last!!.run { address to sim } } // its network is not there yet
+        relay.whoami = { FakeRelay.http(200, "198.51.100.9") }
+        val next = FakeMobile()
+        phone.give(next)
+        eventually("198.51.100.9" to 4) { phone.last!!.run { address to sim } }
+        next.sockets.forEach { mobile.sockets += it }
+    }
+
+    @Test
+    fun `an address is that of the SIM whose network has asked for it`() {
+        val open = CountDownLatch(1)
+        relay.whoami = { open.await(); FakeRelay.http(200, "198.51.100.7") }
+        mobile.sim = 3
+        phone.mobile = mobile
+        order()
+        eventually(1) { asked() }
+        phone.sim = 4 // the network of the first one is still there
+        eventually(4) { phone.last!!.sim }
+        open.countDown()
+        phone.was("1 starting", "1 ready")
+        pass(2)
+        assertEquals("" to 4, phone.last!!.run { address to sim })
+
+        relay.whoami = { FakeRelay.http(200, "198.51.100.9") }
+        val next = FakeMobile(sim = 5)
+        phone.give(next) // and this one is there before Android says that it uses that SIM
+        eventually(2) { asked() }
+        pass(2)
+        assertEquals("" to 4, phone.last!!.run { address to sim })
+        phone.sim = 5
+        eventually("198.51.100.9" to 5) { phone.last!!.run { address to sim } }
         next.sockets.forEach { mobile.sockets += it }
     }
 

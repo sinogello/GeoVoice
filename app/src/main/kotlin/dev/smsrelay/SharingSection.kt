@@ -27,20 +27,22 @@ enum class SharingButton(val id: Int) {
 class SharingView(val text: String, vararg val buttons: SharingButton) {
     companion object {
         /**
-         * [connected]: with the server. [offered]: see [Sharing.Kept]. [latest] and [today]: of [Sharing]. [lineage]: see [advice].
-         * [silent]: Android shows no notification of this app.
+         * [connected]: with the server. [answers]: see [Web.answers]. [offered]: see [Sharing.Kept]. [latest] and [today]: of [Sharing].
+         * [lineage]: see [advice]. [silent]: Android shows no notification of this app.
          */
         fun of(
-            on: Boolean, latest: Report, today: Long = 0, connected: Boolean = true, offered: Boolean? = true, lineage: Boolean = false, silent: Boolean = false,
+            on: Boolean, latest: Report, today: Long = 0, connected: Boolean = true, answers: Boolean = true, offered: Boolean? = true, lineage: Boolean = false,
+            silent: Boolean = false,
         ): SharingView {
-            val view = of(on, latest, today, connected, offered, lineage)
+            val view = of(on, latest, today, connected, answers, offered, lineage)
             return if (silent && ROAMING in view.buttons) SharingView("${view.text}\n$SILENT", *view.buttons) else view
         }
 
-        private fun of(on: Boolean, latest: Report, today: Long, connected: Boolean, offered: Boolean?, lineage: Boolean): SharingView = when {
+        private fun of(on: Boolean, latest: Report, today: Long, connected: Boolean, answers: Boolean, offered: Boolean?, lineage: Boolean): SharingView = when {
             !connected -> SharingView("要先在上面连接网页，才能让别的设备用这台手机的流量。")
-            offered == false -> SharingView(NOT_OFFERED, *if (on) arrayOf(OFF) else emptyArray())
-            !on && offered == null -> SharingView("正在问服务器有没有这个功能。上面显示「已连接」以后才知道。")
+            offered == false && answers -> SharingView(NOT_OFFERED, *if (on) arrayOf(OFF) else emptyArray())
+            // A no from before counts only while the server answers: it may have been updated since.
+            offered == false || !on && offered == null -> SharingView(NOT_KNOWN, *if (on) arrayOf(OFF) else emptyArray())
             !on -> SharingView("让你自己的电脑、平板等设备，不管在哪里，都能用这台手机的流量上网。现在没有打开。", ON)
             latest.state == ShareState.FAILED -> SharingView("⚠️ 别的设备现在用不了。\n${(latest.why ?: ShareTrouble.CRASHED).advice(lineage)}", ROAMING, OFF)
             latest.busy > 0 -> SharingView("✅ ${Sharing.inUse(today)}。", ROAMING, OFF)
@@ -50,6 +52,7 @@ class SharingView(val text: String, vararg val buttons: SharingButton) {
 
         private const val SILENT = "现在不许「通信中转」发通知，所以新加了设备时，手机不会提醒你。可以在系统设置里打开它的通知。"
         private const val NOT_OFFERED = "这个服务器没有打开「共享流量」，所以用不了。要请管服务器的人先更新服务器，再在它的配置里打开。"
+        private const val NOT_KNOWN = "还不知道这个服务器有没有打开「共享流量」。上面显示「已连接」以后才知道。"
     }
 }
 
@@ -88,8 +91,10 @@ class SharingSection(private val activity: MainActivity) {
 
     /** Once a second while the screen is open. */
     fun draw() {
+        val connected = settings.server != null
         val view = SharingView.of(
-            settings.sharing, sharing.latest, sharing.today, settings.server != null, settings.shareOffered, lineage, silent = !notifications.areNotificationsEnabled(),
+            settings.sharing, sharing.latest, sharing.today, connected, connected && Web.get(activity).answers, settings.shareOffered, lineage,
+            silent = !notifications.areNotificationsEnabled(),
         )
         status.text = view.text
         if (roaming.isChecked != settings.shareRoaming) { // at first, or the app was open twice

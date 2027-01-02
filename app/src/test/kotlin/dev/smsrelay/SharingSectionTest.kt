@@ -32,8 +32,17 @@ class SharingSectionTest {
     @Test fun `a server that does not offer it, or has not said so yet`() {
         assertShows("这个服务器没有打开「共享流量」", SharingView.of(false, latest(IDLE), offered = false))
         assertShows("这个服务器没有打开「共享流量」", SharingView.of(true, latest(IDLE), offered = false), OFF)
-        assertShows("正在问服务器", SharingView.of(false, latest(IDLE), offered = null))
+        assertShows("还不知道这个服务器有没有打开「共享流量」", SharingView.of(false, latest(IDLE), offered = null))
         assertShows("✅ 已打开", SharingView.of(true, latest(IDLE), offered = null), ROAMING, OFF)
+    }
+
+    @Test fun `while the server does not answer, its no from before does not count, for it may have been updated since`() {
+        assertShows("还不知道这个服务器有没有打开「共享流量」", SharingView.of(false, latest(IDLE), answers = false, offered = false))
+        assertShows("还不知道这个服务器有没有打开「共享流量」", SharingView.of(true, latest(IDLE), answers = false, offered = false), OFF)
+        assertShows("还不知道这个服务器有没有打开「共享流量」", SharingView.of(false, latest(IDLE), answers = false, offered = null))
+        // Its yes does: what the owner has switched on and off is the same with and without the server.
+        assertShows("现在没有打开", SharingView.of(false, latest(IDLE), answers = false), ON)
+        for (offered in listOf(true, null)) assertShows("✅ 已打开", SharingView.of(true, latest(IDLE), answers = false, offered = offered), ROAMING, OFF)
     }
 
     @Test fun `on and off`() {

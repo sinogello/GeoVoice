@@ -37,6 +37,8 @@ const TIMERS = {
   shareRetry: 500, // the pause before the next try to reach the relay, up to ten times as long after the later ones
   shareAway: 10_000, // so long the relay has to be gone before the pages say so: a restart takes a moment
   shareNews: 1_000, // what the relay says gets to the pages once in this time: a client can fail a hundred times in it
+  simChoice: 180_000, // how long a phone may take to change its SIM, with trying the new one and going back: without Wi-Fi it cannot say anything before
+  simQuiet: 10_000, // and until so long after that it is no news that a client has not reached a site
 };
 
 // How often, and how much. The tests set them through LIMITS, in the same way.

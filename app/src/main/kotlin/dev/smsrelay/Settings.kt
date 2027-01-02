@@ -3,7 +3,7 @@ package dev.smsrelay
 import android.content.Context
 
 /** App configuration, kept in private SharedPreferences (excluded from backups, see data_extraction_rules.xml). */
-class Settings(context: Context) : Sharing.Kept {
+class Settings(context: Context) : Sharing.Kept, SimChoice.Kept {
     private val prefs = context.applicationContext.getSharedPreferences("config", Context.MODE_PRIVATE)
 
     var token: String
@@ -83,6 +83,12 @@ class Settings(context: Context) : Sharing.Kept {
     override var shareUsed: Sharing.Used
         get() = Sharing.Used(prefs.getString("share_day", "").orEmpty(), prefs.getLong("share_used", 0))
         set(v) = prefs.edit().putString("share_day", v.day).putLong("share_used", v.bytes).apply()
+
+    override var simChosen: Chosen
+        get() = prefs.getString("sim_chosen", null)?.split(' ')?.let { (id, state, why) -> Chosen(id.toLong(), state, why.ifEmpty { null }) } ?: Chosen()
+        set(v) {
+            prefs.edit().putString("sim_chosen", "${v.id} ${v.state} ${v.why.orEmpty()}").commit()
+        }
 
     /** The owner has switched calls on, see [Calls]. */
     var calls: Boolean

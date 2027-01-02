@@ -8,7 +8,7 @@ import { Limiter } from './limiter.js';
 import { isName, tidy } from './logins.js';
 import { send as tellPage } from './pages.js';
 
-const STATES = ['idle', 'starting', 'ready', 'failed'];
+const STATES = ['idle', 'starting', 'ready', 'failed'], ENDS = ['going', 'done', 'failed'];
 const LEAST = 10e6, MOST = 1e15; // bytes, for a limit
 const FAR = 1e14; // milliseconds: no phone has got such a number, whatever it says. The relay says the numbers as well, so they have to stay below MOST
 const FIRST = '3.3'; // of the app: the first one that can share
@@ -21,15 +21,21 @@ export const isAddress = value => value === '' || (typeof value === 'string' && 
 const whole = (value, other) => (Number.isSafeInteger(value) ? value : other);
 const isLimit = value => value === undefined || (isCount(value) && value >= LEAST);
 const hasDevice = m => typeof m.device === 'string';
+// With `failed` an app says why, in a word.
+const whyOf = ({ state, why }) => (state === 'failed' && isWord(why) ? why : null);
+// What an app says of the last choice of a SIM. Undefined: it is older than 3.5, and cannot choose one.
+const cleanChosen = chosen => (chosen !== null && typeof chosen === 'object'
+  ? { id: whole(chosen.id, 0), state: ENDS.includes(chosen.state) ? chosen.state : 'going', why: whyOf(chosen) } : undefined);
 
 // `relay`: see relaylink.js. `phones`: { online(id), tell(), nudge(id) }, of phones.js.
 export function createSharing(config, store, relay, phones) {
   const { q, transaction } = store;
-  const { shareGap, shareTest, shareNews } = config.timers;
+  const { shareGap, shareTest, shareNews, simChoice, simQuiet } = config.timers;
   // By id: what is stored of a phone, see q.sharing, and what is only known here. `said`: what it has last said, null if it has not been here since the start.
   // `key`: of the last number, null if that is from before the start. `next`: when there may be another one. `over`: a client waits, see `wanted` in PROTOCOL.md;
   // undefined: none does. `tests`: { page, open, timer }, of the pages that wait for what comes of one, `open` is the number that it is about. `failed`, `wifi`
-  // and `via` are for the page. `shown`: the last new client that the phone has been woken for.
+  // and `via` are for the page. `shown`: the last new client that the phone has been woken for. `choice`: { id, line, sub, state, why, at }, the SIM that
+  // a page has chosen last, or null.
   const known = new Map();
   // The rules for the numbers already make it six times a minute at most that a phone is woken. This is for an app that does not do what it is told: it would ask
   // again at once, over and over, and after 20 answers in a minute it keeps quiet, with the SMS as well.
@@ -47,7 +53,7 @@ export function createSharing(config, store, relay, phones) {
     if (stored.on === null && compare(stored.version, FIRST) >= 0) stored.on = 0;
     if (!known.has(id)) {
       const pause = Math.min(shareGap, Math.max(0, stored.open + shareGap - Date.now())); // the last number can be from just before the start
-      known.set(id, { said: null, key: null, next: performance.now() + pause, over: undefined, tests: [], failed: null, wifi: '', via: null, shown: 0, timers: {} });
+      known.set(id, { said: null, key: null, next: performance.now() + pause, over: undefined, tests: [], failed: null, wifi: '', via: null, shown: 0, choice: null, timers: {} });
     }
     return Object.assign(known.get(id), stored);
   }
@@ -73,11 +79,11 @@ export function createSharing(config, store, relay, phones) {
   function show(id) {
     const phone = find(id);
     if (!phone) return null;
-    const { on, paused, day, month, usedDay, usedMonth, failed, wifi, via, said } = phone;
+    const { on, paused, day, month, usedDay, usedMonth, failed, wifi, via, said, choice } = phone;
     const { roaming, state, why, address, sim, udp } = said ?? { roaming: false, state: 'unknown', why: null, address: '', sim: null, udp: null };
     return {
       on: on === null ? null : on === 1, roaming, paused: paused === 1, ...(relay.isAway() ? { state: 'failed', why: 'no_relay' } : { state, why }), address, wifi, via, sim, udp, day, month, usedDay, usedMonth, failed,
-      clients: q.clients.all(id),
+      clients: q.clients.all(id), chooses: !!said?.chosen, choice: choice && { line: choice.line, state: choice.state, why: choice.why, at: choice.at },
     };
   }
 
@@ -93,20 +99,21 @@ export function createSharing(config, store, relay, phones) {
   function wish(id) {
     const phone = find(id);
     if (!phone || phone.on === null) return {};
-    const { said, key, open, over, tests } = phone;
+    const { said, key, open, over, tests, choice } = phone;
     const isWanted = over !== undefined || tests.length > 0;
     const added = said ? q.added.all(id, said.told) : [];
     return { share: {
       ...(isWanted && key && isBehind(phone) && relay.isUp() && !obstacle(phone) && { open, key }),
       ...(added.length && { added }),
+      ...(choice?.state === 'going' && said?.chosen?.id !== choice.id && { choose: { id: choice.id, sub: choice.sub } }),
     } };
   }
 
   // Whether its request has to be answered at once, because of something that it has not heard yet. Only asked if it can be: a yes counts as an answer.
   function isUrgent(id) {
-    const { open, added } = wish(id).share ?? {}, phone = known.get(id);
+    const { open, added, choose } = wish(id).share ?? {}, phone = known.get(id);
     const last = added?.at(-1).id ?? 0;
-    if (!open && !(last > phone?.shown)) return false;
+    if (!open && !choose && !(last > phone?.shown)) return false;
     const wait = brake.wait(id);
     if (wait) {
       again(id, 'answer', wait);
@@ -181,6 +188,42 @@ export function createSharing(config, store, relay, phones) {
     wake(id);
   }
 
+  // ---- which SIM of the phone the mobile data goes through
+
+  function choose(page, { device: id, line }) {
+    const phone = find(id);
+    if (!phone || phone.choice?.state === 'going') return;
+    const { on, said } = phone, sim = q.line.get(line);
+    const why = on === null || (said && !said.chosen) ? 'old' : !on ? 'off' : sim?.device !== id ? 'no_sim' : !said || !phones.online(id) ? 'offline' : null;
+    const last = Math.max(phone.choice?.id ?? 0, Math.min(said?.chosen?.id ?? 0, FAR)); // as with a number: it can have a higher one from another server
+    phone.choice = { id: Math.max(Date.now(), last + 1), line, sub: sim?.sub, state: 'going', why: null, at: Date.now() };
+    if (why) ended(phone, 'failed', why);
+    else {
+      phone.timers.choice = setTimeout(() => guard(() => {
+        ended(phone, 'failed', 'no_answer');
+        phones.tell();
+      }), simChoice);
+      phones.nudge(id);
+    }
+    phones.tell();
+  }
+
+  function ended({ choice, timers }, state, why) {
+    clearTimeout(timers.choice);
+    Object.assign(choice, { state, why, at: Date.now() });
+  }
+
+  // A phone says it with every request, and it counts even if nobody has waited for it any more. That it has begun is no news: a page says so from the start.
+  // One that is back and still says an older number has not taken this one, and is not told of it any more: then nothing has been changed.
+  function hear(phone, { id, state, why }) {
+    const { choice } = phone;
+    if (choice?.id === id && state !== 'going' && (choice.state !== state || choice.why !== why)) ended(phone, state, why);
+    else if (choice?.why === 'no_answer' && id < choice.id) phone.choice = null;
+  }
+
+  // Everything that is open breaks off then, and has to connect again. That says nothing about the new SIM.
+  const isChoosing = ({ choice }) => choice?.state === 'going' || Date.now() - choice?.at < simQuiet;
+
   // ---- the rest of what a page may do
 
   function add(page, { device: id, name }) {
@@ -229,9 +272,11 @@ export function createSharing(config, store, relay, phones) {
       q.shares.run(isThere ? Number(share.on === true) : null, id);
       const phone = find(id), before = phone.said?.opened;
       phone.said = isThere ? {
-        roaming: share.roaming === true, state: STATES.includes(share.state) ? share.state : 'idle', why: share.state === 'failed' && isWord(share.why) ? share.why : null,
+        roaming: share.roaming === true, state: STATES.includes(share.state) ? share.state : 'idle', why: whyOf(share),
         opened: whole(share.opened, 0), told: whole(share.told, 0), address: isAddress(share.address) ? share.address : '', sim: whole(share.sim, null), udp: share.udp === true,
+        chosen: cleanChosen(share.chosen),
       } : null;
+      if (phone.said?.chosen) hear(phone, phone.said.chosen);
       // Paired anew. With the last number it would begin again at the session <number>.0, and the relay may already have had a higher one.
       if (phone.said?.opened < before) phone.key = null;
     },
@@ -270,7 +315,7 @@ export function createSharing(config, store, relay, phones) {
 
     failed({ phone: id, client, why }) {
       const phone = find(id);
-      if (!phone || !q.hashes.all(id).some(one => one.id === client)) return;
+      if (!phone || isChoosing(phone) || !q.hashes.all(id).some(one => one.id === client)) return;
       phone.failed = { client, why, at: Date.now() };
       soon();
     },
@@ -302,6 +347,7 @@ export function createSharing(config, store, relay, phones) {
       'share.remove': [m => Number.isSafeInteger(m.id), remove],
       'share.set': [m => hasDevice(m) && ['undefined', 'boolean'].includes(typeof m.paused) && isLimit(m.day) && isLimit(m.month), set],
       'share.test': [hasDevice, test],
+      'share.choose': [m => hasDevice(m) && Number.isSafeInteger(m.line), choose],
     },
 
     stop() {
