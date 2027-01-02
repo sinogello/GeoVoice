@@ -175,6 +175,7 @@ export function shareState({ online, seenAt, share }) {
   const { on, paused, state, why } = share, month = share.usedMonth >= share.month, today = share.usedDay >= share.day;
   const word = on == null ? 'old' : !on ? 'off' : paused ? 'paused' : month || today ? 'used_up' : !online ? 'offline' : state;
   const [what, todo] = noShare(word === 'failed' ? why : word);
+  if (word === 'off' && !online) return [word, 'idle', what, `手机现在不在线。等它连上以后，${todo}`];   // the app has the switch only once it knows that this server offers it
   if (['old', 'off', 'paused'].includes(word)) return [word, 'idle', what, todo];
   if (word === 'used_up') return [word, 'wait', month ? '这个月的流量用到上限了，下个月 1 号接着用（按服务器的时间）' : '今天的流量用到上限了，过了零点接着用（按服务器的时间）', todo];
   if (word === 'offline') return [word, 'off', seenAt ? `${what}，上次联系 ${moment(seenAt)}` : what, todo];

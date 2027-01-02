@@ -59,6 +59,30 @@ test('without it for a while, and then everything is still there', async t => {
   assert.deepEqual(await relay.phone(id, ({ state }) => state !== 'unknown'), before);
 });
 
+test('only an app that is too old counts as that, and not one that was last here before this server offered it', async t => {
+  const relay = await Relay.start(t), server = await startServer(t), before = await openPage(server), apps = [];
+  await before.next('hello');
+  for (const version of ['', '3.2', '3.3', '3.4', '3.10']) apps.push(await pairApp(server, before, { version, share: { ...SHARE, on: false } }));
+  Object.assign(server.env, relay.env);
+  await restart(server);
+  const page = await openPage(server), { devices } = await page.next('hello');
+  assert.deepEqual(devices.map(({ version, share }) => [version, share.on]), [['', null], ['3.2', null], ['3.3', false], ['3.4', false], ['3.10', false]]);
+
+  const [, old, , app] = apps, why = async ({ device: { id: device } }) => {
+    page.send('share.test', { device });
+    return (await page.next('share.tested')).why;
+  };
+  assert.deepEqual([await why(old), await why(app)], ['old', 'off']);
+  page.send('share.add', { device: old.device.id, name: 'Mac' });
+  assert.equal((await page.next('share.rejected')).reason, 'old');
+  await addClient(page, app.device.id);
+
+  app.phone.share.on = true;
+  assert.ok((await app.sync()).share.added);
+  await shown(page, app.device.id, ({ on }) => on);
+  await relay.phone(app.device.id);
+});
+
 test('where a client connects to', async t => {
   const offer = PUBLIC_ORIGIN => createSharing(loadConfig(fakeEnv({ PUBLIC_ORIGIN }).env), openStore(':memory:').of(1), {}, {}).offer;
   assert.deepEqual(offer('https://203.0.113.10'), { host: '203.0.113.10', port: 443 });

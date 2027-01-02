@@ -42,6 +42,8 @@ test('the state of a phone: what is in the way first', () => {
     assert.equal(!!state[3], !['starting', 'ready', 'idle'].includes(word), `${word}: what to do, if there is anything to do`);
   }
   assert.match(shareState(phone({}, false, Date.now() - 60_000))[2], /^手机不在线，上次联系 (昨天 )?\d\d:\d\d$/);
+  const [there, away] = [true, false].map(online => shareState(phone({ on: false }, online))[3]);
+  assert.equal(away, `手机现在不在线。等它连上以后，${there}`, 'before that there is no switch in the app');
 });
 
 test('several phones: the one to know about', () => {

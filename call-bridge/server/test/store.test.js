@@ -250,7 +250,7 @@ test('a release that knows of no sharing pairs a phone and removes it, and the c
   const { db, of } = openStore(':memory:'), { q } = of(1);
   db.exec("INSERT INTO device (id, phone_id, secret, model, version, can_send, problems, seen_at) VALUES ('a', 'p', x'00', '', '', 0, '[]', 1)");
   const fresh = { ...q.sharing.get('a') };
-  assert.deepEqual(fresh, { id: 'a', on: null, paused: 0, day: 2e9, month: 20e9, open: 0, hash: null, seq: 0, usedDay: 0, usedMonth: 0 });
+  assert.deepEqual(fresh, { id: 'a', version: '', on: null, paused: 0, day: 2e9, month: 20e9, open: 0, hash: null, seq: 0, usedDay: 0, usedMonth: 0 });
   q.shares.run(1, 'a');
   q.setSharing.run(1, 10e6, 10e6, 'a');
   q.number.run(7, 'hash', 'a');

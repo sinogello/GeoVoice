@@ -11,6 +11,8 @@ import { send as tellPage } from './pages.js';
 const STATES = ['idle', 'starting', 'ready', 'failed'];
 const LEAST = 10e6, MOST = 1e15; // bytes, for a limit
 const FAR = 1e14; // milliseconds: no phone has got such a number, whatever it says. The relay says the numbers as well, so they have to stay below MOST
+const FIRST = '3.3'; // of the app: the first one that can share
+const { compare } = new Intl.Collator('en', { numeric: true }); // 3.10 is newer than 3.9
 
 // What a phone or the relay says is checked with these, see relaylink.js as well.
 export const isCount = value => Number.isSafeInteger(value) && value >= 0 && value <= MOST;
@@ -41,6 +43,8 @@ export function createSharing(config, store, relay, phones) {
   function find(id) {
     const stored = q.sharing.get(id);
     if (!stored) return undefined;
+    // Null is only for an app that is too old. A newer one has just not been here since this server first offered sharing, and till then nobody can switch it on there.
+    if (stored.on === null && compare(stored.version, FIRST) >= 0) stored.on = 0;
     if (!known.has(id)) {
       const pause = Math.min(shareGap, Math.max(0, stored.open + shareGap - Date.now())); // the last number can be from just before the start
       known.set(id, { said: null, key: null, next: performance.now() + pause, over: undefined, tests: [], failed: null, wifi: '', via: null, shown: 0, timers: {} });

@@ -143,7 +143,7 @@ const STEPS = [`
     PRIMARY KEY (device_id, day, client)
   ) STRICT;
 
-  ALTER TABLE device ADD COLUMN share_on INTEGER;      -- whether it shares its mobile data, as the phone says. NULL: its app cannot
+  ALTER TABLE device ADD COLUMN share_on INTEGER;      -- whether it shares its mobile data, as the phone says. NULL: its app cannot, or has not said
   ALTER TABLE device ADD COLUMN share_paused INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE device ADD COLUMN share_day INTEGER NOT NULL DEFAULT 2000000000; -- the limits, in bytes
   ALTER TABLE device ADD COLUMN share_month INTEGER NOT NULL DEFAULT 20000000000;
@@ -365,7 +365,7 @@ export function openStore(file) {
       clear: sql(`UPDATE call SET deleted = 1, number = '', model = '', own = '', label = '' WHERE ${MINE} AND seq <= ?`),
       forgetCalls: sql(`DELETE FROM call WHERE user = ${user} AND seq <= (SELECT seq FROM call WHERE user = ${user} ORDER BY seq DESC LIMIT 1 OFFSET ?)`), // all but so many
 
-      sharing: sql(`SELECT id, share_on AS "on", share_paused AS paused, share_day AS day, share_month AS month, share_open AS open, share_key AS hash, share_seq AS seq,
+      sharing: sql(`SELECT id, version, share_on AS "on", share_paused AS paused, share_day AS day, share_month AS month, share_open AS open, share_key AS hash, share_seq AS seq,
         ${USED('device_id = device.id', TODAY)} AS usedDay, ${USED('device_id = device.id', MONTH)} AS usedMonth FROM device WHERE id = ? AND ${PAIRED}`),
       shared: sql(`SELECT id FROM device WHERE ${PAIRED} AND share_on = 1 AND share_paused = 0 ORDER BY rowid`),
       shares: sql('UPDATE device SET share_on = ? WHERE id = ?'),
